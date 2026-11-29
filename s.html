@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Perpustakaan Siswa — JEC Interactive</title>
+  <link rel="stylesheet" href="css/s.css">
+</head>
+<body>
+
+  <!-- Header Siswa -->
+  <header class="stu-topbar">
+    <div class="stu-brand">
+      <div class="stu-logo-box">
+        <img src="assets/l/l.svg" alt="Logo JEC" onerror="this.style.display='none'">
+      </div>
+      <div class="stu-brand-info">
+        <h1 id="headerStuName">Memuat Profil...</h1>
+        <small id="headerStuBatch">Jagat Education Center</small>
+      </div>
+    </div>
+    <button type="button" id="stuLogoutBtn" class="icon-btn danger" title="Keluar"></button>
+  </header>
+
+  <main class="stu-main">
+    <!-- MENU 1: DASHBOARD -->
+    <section id="tabStudentDash" class="stu-tab-panel">
+      <!-- Kartu Statistik Kecil -->
+      <div id="stuMiniStats" class="mini-stats-row"></div>
+
+      <!-- Header Daftar Buku + Tombol Grid / List -->
+      <div class="section-bar">
+        <h2>Daftar Buku Materi</h2>
+        <div class="view-toggle-group">
+          <button type="button" id="btnViewGrid" class="icon-btn active" title="Tampilan Grid 3 Kolom"></button>
+          <button type="button" id="btnViewList" class="icon-btn" title="Tampilan List"></button>
+        </div>
+      </div>
+
+      <!-- Daftar Buku (Default Grid 3 Horizontal, Terbaru di Atas) -->
+      <div id="stuBooksContainer" class="books-collection view-grid">
+        <p style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:13px;padding:24px;">Memuat buku materi...</p>
+      </div>
+    </section>
+
+    <!-- MENU 2: AKTIVITAS / RIWAYAT -->
+    <section id="tabStudentActivity" class="stu-tab-panel hidden">
+      <div class="section-bar">
+        <h2>Riwayat Buku Dibaca</h2>
+      </div>
+      <div id="stuHistoryContainer"></div>
+    </section>
+
+    <!-- MENU 3: PROFILE -->
+    <section id="tabStudentProfile" class="stu-tab-panel hidden">
+      <div class="section-bar">
+        <h2>Profil Lengkap Siswa</h2>
+      </div>
+      <div id="stuProfileContainer"></div>
+    </section>
+  </main>
+
+  <!-- Navigasi Bawah 3 Menu -->
+  <nav class="stu-bottom-nav" aria-label="Menu Siswa">
+    <button type="button" class="snav-btn active" data-tab="tabStudentDash">
+      <span id="navIcoDash"></span>
+      <span>Dashboard</span>
+    </button>
+    <button type="button" class="snav-btn" data-tab="tabStudentActivity">
+      <span id="navIcoAct"></span>
+      <span>Aktivitas</span>
+    </button>
+    <button type="button" class="snav-btn" data-tab="tabStudentProfile">
+      <span id="navIcoProf"></span>
+      <span>Profile</span>
+    </button>
+  </nav>
+
+  <script type="module">
+    import { initStudentPortal } from "./js/sui.js";
+    initStudentPortal();
+  </script>
+</body>
+</html>

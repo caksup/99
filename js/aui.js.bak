@@ -1,0 +1,1018 @@
+import {
+  db,
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  loginAdmin,
+  logoutAdmin,
+  observeAdminAuth,
+  fetchRecentActivities
+} from "./fc.js";
+import { JecCrypto } from "./jecc.js";
+import { showToast, showConfirm } from "./ui-fb.js";
+import { GitHubPublisher } from "./ga.js";
+import {
+  DEFAULT_BOOK_CONFIG,
+  fetchAllBooks,
+  saveNewBookRecord,
+  loadDecryptedBookConfig,
+  updateBookSettings,
+  deleteBookRecord,
+  fetchPresets,
+  savePreset,
+  loadBookEmbeds,
+  saveBookEmbeds
+} from "./ab.js";
+import {
+  fetchAllBatches,
+  saveBatch,
+  deleteBatch,
+  fetchAllStudents,
+  getNextStudentIdForBatch,
+  generatePin,
+  saveStudent,
+  toggleStudentStatus,
+  deleteStudent
+} from "./as.js";
+import { BookBuilderManager } from "./bb.js";
+
+let booksCache = [];
+let batchesCache = [];
+let studentsCache = [];
+let activitiesCache = [];
+let currentEmbeds = [];
+let ghConfig = null;
+const builder = new BookBuilderManager();
+
+const SHOW_HIDE_FIELDS = [
+  ["showThumbnail", "Show Thumbnail"],
+  ["showToc", "Show Daftar Isi"],
+  ["showSearch", "Show Pencarian"],
+  ["showZoom", "Show Zoom"],
+  ["showFullscreen", "Show Fullscreen"],
+  ["showSoundBtn", "Show Tombol Suara"],
+  ["showAutoFlipBtn", "Show Auto-Flip"],
+  ["showPageNumber", "Show Nomor Halaman"],
+  ["showShare", "Show Tombol Share"],
+  ["showDownload", "Show Download"],
+  ["showPrint", "Show Print"]
+];
+
+const YES_NO_FIELDS = [
+  ["hardCover", "Hardcover 3D"],
+  ["flipSound", "Efek Suara Flip"],
+  ["rtlMode", "Baca Kanan-ke-Kiri (RTL)"],
+  ["singlePageMobile", "Single Page di HP"],
+  ["doublePageDesktop", "Double Page di Desktop"],
+  ["autoFlipOnStart", "Auto-Flip Saat Buka"],
+  ["rememberLastPage", "Ingat Halaman Terakhir"],
+  ["disableRightClick", "Blokir Klik Kanan"]
+];
+
+export function switchAdminTab(tabId) {
+  document.querySelectorAll(".bnav-item").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === tabId);
+  });
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.id !== tabId);
+  });
+}
+
+function buildSwitchGrids() {
+  document.getElementById("showHideGrid").innerHTML = SHOW_HIDE_FIELDS.map(
+    ([key, label]) =>
+      `<label class="switch-row"><span>${label}</span><input type="checkbox" data-cfg="${key}"></label>`
+  ).join("");
+
+  document.getElementById("yesNoGrid").innerHTML = YES_NO_FIELDS.map(
+    ([key, label]) =>
+      `<label class="switch-row"><span>${label}</span><input type="checkbox" data-cfg="${key}"></label>`
+  ).join("");
+}
+
+function animateCounter(el, target) {
+  const end = Number(target) || 0;
+  let start = 0;
+  const step = Math.max(1, Math.ceil(end / 18));
+  const timer = setInterval(() => {
+    start += step;
+    if (start >= end) {
+      el.textContent = end;
+      clearInterval(timer);
+    } else {
+      el.textContent = start;
+    }
+  }, 24);
+}
+
+export function initAdminStudio() {
+  document.querySelectorAll(".bnav-item").forEach((btn) => {
+    btn.onclick = () => switchAdminTab(btn.dataset.tab);
+  });
+
+  observeAdminAuth(async (user) => {
+    if (user) {
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("dashboardView").classList.remove("hidden");
+      document.getElementById("adminAccountInfo").textContent = user.email;
+      buildSwitchGrids();
+      document.getElementById("upSecretKey").value = JecCrypto.generateSecretKey();
+      document.getElementById("stuPinInput").value = generatePin(4);
+      await refreshAllData();
+    } else {
+      document.getElementById("loginView").classList.remove("hidden");
+      document.getElementById("dashboardView").classList.add("hidden");
+    }
+  });
+
+  document.getElementById("adminLoginForm").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await loginAdmin(
+        document.getElementById("adminEmail").value,
+        document.getElementById("adminPass").value
+      );
+      showToast("Berhasil masuk ke JEC Admin Studio!", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  document.getElementById("logoutBtn").onclick = () => logoutAdmin();
+  document.getElementById("genBookKeyBtn").onclick = () => {
+    document.getElementById("upSecretKey").value = JecCrypto.generateSecretKey();
+  };
+  document.getElementById("genPinBtn").onclick = () => {
+    document.getElementById("stuPinInput").value = generatePin(4);
+  };
+
+  bindBookBuilderEvents();
+  bindUploadEvents();
+  bindEngineEvents();
+  bindEmbedEvents();
+  bindClassStudentEvents();
+  bindActivityAssignEvents();
+  bindSettingsEvents();
+}
+
+async function refreshAllData() {
+  const ghSnap = await getDoc(doc(db, "admin_secrets", "github"));
+  if (ghSnap.exists()) {
+    ghConfig = ghSnap.data();
+    document.getElementById("ghOwner").value = ghConfig.owner || "";
+    document.getElementById("ghRepo").value = ghConfig.repo || "";
+    document.getElementById("ghBranch").value = ghConfig.branch || "main";
+    document.getElementById("ghToken").value = ghConfig.token || "";
+  }
+
+  [booksCache, batchesCache, studentsCache, activitiesCache] = await Promise.all([
+    fetchAllBooks(),
+    fetchAllBatches(),
+    fetchAllStudents(),
+    fetchRecentActivities(60).catch(() => [])
+  ]);
+
+  renderDashboardStats();
+  renderBooksUI();
+  renderBatchesAndStudentsUI();
+  renderActivityAndAssignUI();
+  await loadPresetsDropdown();
+}
+
+// ==========================================================================
+// 1. DASHBOARD STATISTIK
+// ==========================================================================
+function renderDashboardStats() {
+  const totalPages = booksCache.reduce((sum, b) => sum + (Number(b.totalPages) || 0), 0);
+  const activeStudents = studentsCache.filter((s) => s.active !== false).length;
+
+  animateCounter(document.getElementById("statBatches"), batchesCache.length);
+  animateCounter(document.getElementById("statStudents"), activeStudents);
+  animateCounter(document.getElementById("statBooks"), booksCache.length);
+  animateCounter(document.getElementById("statPages"), totalPages);
+
+  const batchSummaryEl = document.getElementById("dashBatchSummary");
+  batchSummaryEl.innerHTML =
+    batchesCache
+      .map((bt) => {
+        const countStu = studentsCache.filter((s) => s.batchCode === bt.id).length;
+        const countBook = (bt.bookIds || []).length;
+        return `
+        <div class="item-row">
+          <div>
+            <span class="badge">Batch ${bt.id}</span> <strong>${bt.name}</strong>
+            <div style="font-size:12px;color:var(--muted);margin-top:3px;">${countStu} Siswa • ${countBook} Buku Di-assign</div>
+          </div>
+          <button class="btn btn-sm btn-soft" data-goto-assign="${bt.id}">Atur Materi</button>
+        </div>
+      `;
+      })
+      .join("") || `<p style="color:var(--muted);font-size:13px;">Belum ada kelas terdaftar.</p>`;
+
+  batchSummaryEl.querySelectorAll("[data-goto-assign]").forEach((btn) => {
+    btn.onclick = () => {
+      switchAdminTab("tabActivity");
+      const sel = document.getElementById("assignBatchSelect");
+      sel.value = btn.dataset.gotoAssign;
+      sel.dispatchEvent(new Event("change"));
+    };
+  });
+
+  const quickBooksEl = document.getElementById("dashQuickBooks");
+  quickBooksEl.innerHTML =
+    booksCache
+      .slice(0, 4)
+      .map(
+        (b) => `
+    <div class="item-row">
+      <div>
+        <strong>${b.title}</strong> <span class="badge purple">${b.folderCode}</span>
+        <div style="font-size:12px;color:var(--muted);">${b.category} • ${b.totalPages} Hal</div>
+      </div>
+      <a href="r.html?book=${encodeURIComponent(b.id)}&preview=admin" target="_blank" class="btn btn-sm btn-primary">Preview</a>
+    </div>
+  `
+      )
+      .join("") || `<p style="color:var(--muted);font-size:13px;">Belum ada buku terbit.</p>`;
+}
+
+// ==========================================================================
+// 2. MANAGE KELAS & SISWA
+// ==========================================================================
+function renderBatchesAndStudentsUI() {
+  document.getElementById("batchesListContainer").innerHTML =
+    batchesCache
+      .map((bt) => {
+        const stuCount = studentsCache.filter((s) => s.batchCode === bt.id).length;
+        return `
+      <div class="item-row">
+        <div>
+          <span class="badge">Batch ${bt.id}</span> <strong>${bt.name}</strong>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px;">${stuCount} Siswa • ${(bt.bookIds || []).length} Materi Kelas</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm btn-soft" data-edit-batch="${bt.id}">Edit</button>
+          <button class="btn btn-sm btn-danger" data-del-batch="${bt.id}">Hapus</button>
+        </div>
+      </div>
+    `;
+      })
+      .join("") || `<p style="color:var(--muted);font-size:13px;">Belum ada kelas.</p>`;
+
+  document.querySelectorAll("[data-edit-batch]").forEach((btn) => {
+    btn.onclick = () => {
+      const bt = batchesCache.find((x) => x.id === btn.dataset.editBatch);
+      if (!bt) return;
+      document.getElementById("batchCodeInput").value = bt.id;
+      document.getElementById("batchNameInput").value = bt.name;
+    };
+  });
+
+  document.querySelectorAll("[data-del-batch]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!(await showConfirm("Hapus Kelas", `Hapus batch ${btn.dataset.delBatch}?`))) return;
+      await deleteBatch(btn.dataset.delBatch);
+      await refreshAllData();
+    };
+  });
+
+  const stuBatchSel = document.getElementById("stuBatchSelect");
+  stuBatchSel.innerHTML =
+    batchesCache.map((bt) => `<option value="${bt.id}">${bt.id} — ${bt.name}</option>`).join("") ||
+    `<option value="2601">2601 — Default</option>`;
+  document.getElementById("stuIdInput").value = getNextStudentIdForBatch(
+    stuBatchSel.value,
+    studentsCache
+  );
+
+  document.getElementById("studentsListContainer").innerHTML =
+    studentsCache
+      .map(
+        (st) => `
+    <div class="item-row">
+      <div>
+        <strong>${st.id}</strong> — ${st.name}
+        <span class="badge ${st.active === false ? "off" : "green"}">${st.active === false ? "Nonaktif" : "Aktif"}</span>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px;">Kelas: ${st.batchCode} • PIN: <code>${st.pin}</code> • Bonus Buku: ${(st.extraBooks || []).length}</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-sm btn-soft" data-toggle-stu="${st.id}">${st.active === false ? "Aktifkan" : "Nonaktifkan"}</button>
+        <button class="btn btn-sm btn-danger" data-del-stu="${st.id}">Hapus</button>
+      </div>
+    </div>
+  `
+      )
+      .join("") || `<p style="color:var(--muted);font-size:13px;">Belum ada siswa terdaftar.</p>`;
+
+  document.querySelectorAll("[data-toggle-stu]").forEach((btn) => {
+    btn.onclick = async () => {
+      const st = studentsCache.find((x) => x.id === btn.dataset.toggleStu);
+      await toggleStudentStatus(st.id, st.active !== false);
+      await refreshAllData();
+    };
+  });
+
+  document.querySelectorAll("[data-del-stu]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!(await showConfirm("Hapus Siswa", `Hapus akun siswa ${btn.dataset.delStu}?`))) return;
+      await deleteStudent(btn.dataset.delStu);
+      await refreshAllData();
+    };
+  });
+}
+
+function bindClassStudentEvents() {
+  document.getElementById("stuBatchSelect").onchange = (e) => {
+    document.getElementById("stuIdInput").value = getNextStudentIdForBatch(
+      e.target.value,
+      studentsCache
+    );
+  };
+
+  document.getElementById("saveBatchBtn").onclick = async () => {
+    try {
+      const code = document.getElementById("batchCodeInput").value.trim();
+      const name = document.getElementById("batchNameInput").value.trim();
+      const existing = batchesCache.find((b) => b.id === code);
+      await saveBatch(code, name, existing ? existing.bookIds : []);
+      showToast(`Kelas ${code} berhasil disimpan!`, "success");
+      await refreshAllData();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  document.getElementById("saveStudentBtn").onclick = async () => {
+    try {
+      const id = document.getElementById("stuIdInput").value.trim();
+      const name = document.getElementById("stuNameInput").value.trim();
+      const pin = document.getElementById("stuPinInput").value.trim();
+      if (!name) throw new Error("Nama siswa wajib diisi.");
+
+      const existing = studentsCache.find((s) => s.id === id);
+      await saveStudent({
+        id,
+        name,
+        pin,
+        active: true,
+        extraBooks: existing ? existing.extraBooks : []
+      });
+      showToast(`Siswa ${id} (${name}) disimpan!`, "success");
+      document.getElementById("stuNameInput").value = "";
+      document.getElementById("stuPinInput").value = generatePin(4);
+      await refreshAllData();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+}
+
+// ==========================================================================
+// 3. AKTIVITAS & ASSIGN KATALOG
+// ==========================================================================
+function renderActivityAndAssignUI() {
+  const assignBatchSel = document.getElementById("assignBatchSelect");
+  assignBatchSel.innerHTML = batchesCache
+    .map((b) => `<option value="${b.id}">[${b.id}] ${b.name}</option>`)
+    .join("");
+  syncBatchAssignCheckboxes();
+
+  const assignStuSel = document.getElementById("assignStuSelect");
+  assignStuSel.innerHTML = studentsCache
+    .map((s) => `<option value="${s.id}">[${s.id}] ${s.name}</option>`)
+    .join("");
+  syncStudentAssignCheckboxes();
+
+  const logBox = document.getElementById("activityLogsContainer");
+  logBox.innerHTML =
+    activitiesCache
+      .map((log) => {
+        const timeStr = log.createdAt?.toDate
+          ? log.createdAt.toDate().toLocaleString("id-ID", {
+              dateStyle: "short",
+              timeStyle: "short"
+            })
+          : "Baru saja";
+        const detail = log.bookTitle
+          ? `• <strong>${log.bookTitle}</strong> (Hal. ${log.page || 1})`
+          : "";
+        return `
+      <div class="item-row">
+        <div>
+          <span class="badge">${log.studentId}</span> <strong>${log.studentName || "Siswa"}</strong>
+          <div style="font-size:12px;color:#334155;margin-top:4px;">${log.action} ${detail}</div>
+        </div>
+        <small style="color:var(--muted);font-size:11px;">${timeStr}</small>
+      </div>
+    `;
+      })
+      .join("") || `<p style="color:var(--muted);font-size:13px;">Belum ada catatan aktivitas siswa.</p>`;
+
+  const progBox = document.getElementById("studentProgressSummary");
+  progBox.innerHTML =
+    studentsCache
+      .map((st) => {
+        const progEntries = Object.entries(st.progress || {});
+        const summaryText =
+          progEntries.length > 0
+            ? progEntries
+                .map(([bId, pg]) => {
+                  const bk = booksCache.find((x) => x.id === bId);
+                  return `${bk ? bk.title : bId}: <strong>Hal ${pg}/${bk?.totalPages || "?"}</strong>`;
+                })
+                .join(" • ")
+            : "Belum mulai membaca";
+        return `
+      <div class="item-row">
+        <div>
+          <strong>${st.id}</strong> — ${st.name} <span class="badge purple">Kelas ${st.batchCode}</span>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;">${summaryText}</div>
+        </div>
+      </div>
+    `;
+      })
+      .join("") || `<p style="color:var(--muted);font-size:13px;">Belum ada data progres.</p>`;
+}
+
+function syncBatchAssignCheckboxes() {
+  const batchId = document.getElementById("assignBatchSelect").value;
+  const bt = batchesCache.find((b) => b.id === batchId);
+  const selected = bt?.bookIds || [];
+  document.getElementById("assignBatchBooksBox").innerHTML =
+    booksCache
+      .map(
+        (b) => `
+    <label class="check-pill">
+      <input type="checkbox" name="asgBatchBook" value="${b.id}" ${selected.includes(b.id) ? "checked" : ""}>
+      [${b.folderCode}] ${b.title}
+    </label>
+  `
+      )
+      .join("") || `<small style="color:var(--muted);">Belum ada buku di katalog.</small>`;
+}
+
+function syncStudentAssignCheckboxes() {
+  const stuId = document.getElementById("assignStuSelect").value;
+  const st = studentsCache.find((s) => s.id === stuId);
+  const selected = st?.extraBooks || [];
+  document.getElementById("assignStuBooksBox").innerHTML =
+    booksCache
+      .map(
+        (b) => `
+    <label class="check-pill">
+      <input type="checkbox" name="asgStuBook" value="${b.id}" ${selected.includes(b.id) ? "checked" : ""}>
+      [${b.folderCode}] ${b.title}
+    </label>
+  `
+      )
+      .join("") || `<small style="color:var(--muted);">Belum ada buku di katalog.</small>`;
+}
+
+function bindActivityAssignEvents() {
+  document.getElementById("assignBatchSelect").onchange = syncBatchAssignCheckboxes;
+  document.getElementById("assignStuSelect").onchange = syncStudentAssignCheckboxes;
+
+  document.getElementById("saveBatchAssignBtn").onclick = async () => {
+    const batchId = document.getElementById("assignBatchSelect").value;
+    const bt = batchesCache.find((b) => b.id === batchId);
+    if (!bt) return;
+    const bookIds = [...document.querySelectorAll('input[name="asgBatchBook"]:checked')].map(
+      (c) => c.value
+    );
+    await saveBatch(bt.id, bt.name, bookIds);
+    showToast(`Katalog materi kelas ${bt.id} diperbarui!`, "success");
+    await refreshAllData();
+  };
+
+  document.getElementById("saveStuAssignBtn").onclick = async () => {
+    const stuId = document.getElementById("assignStuSelect").value;
+    if (!stuId) return;
+    const extraBooks = [...document.querySelectorAll('input[name="asgStuBook"]:checked')].map(
+      (c) => c.value
+    );
+    await updateDoc(doc(db, "students", stuId), { extraBooks });
+    showToast(`Buku bonus untuk siswa ${stuId} disimpan!`, "success");
+    await refreshAllData();
+  };
+}
+
+// ==========================================================================
+// 4. MANAGE BOOK (BOOK BUILDER & ZIP GENERATOR)
+// ==========================================================================
+function renderBuilderPagesGrid() {
+  const grid = document.getElementById("builderPagesGrid");
+  const countBadge = document.getElementById("builderPageCount");
+  const pages = builder.getPages();
+  countBadge.textContent = `${pages.length} Halaman`;
+
+  if (pages.length === 0) {
+    grid.innerHTML = `<p style="color:var(--muted);font-size:13px;grid-column:1/-1;">Belum ada halaman. Unggah gambar, import PDF, atau buat sampul kustom di atas.</p>`;
+    return;
+  }
+
+  grid.innerHTML = pages
+    .map(
+      (pg, idx) => `
+    <div class="bpage-card">
+      <div class="bpage-thumb">
+        <span class="bpage-num">Hal ${idx + 1}</span>
+        <img src="${pg.previewUrl}" alt="Hal ${idx + 1}">
+      </div>
+      <div class="bpage-title" title="${pg.label}">${pg.label}</div>
+      <div class="bpage-actions">
+        <button type="button" data-bmove-up="${idx}" ${idx === 0 ? "disabled" : ""}>&larr;</button>
+        <button type="button" data-bmove-dn="${idx}" ${idx === pages.length - 1 ? "disabled" : ""}>&rarr;</button>
+        <button type="button" class="del" data-bdel="${idx}">Hapus</button>
+      </div>
+    </div>
+  `
+    )
+    .join("");
+
+  grid.querySelectorAll("[data-bmove-up]").forEach((btn) => {
+    btn.onclick = () => {
+      builder.movePage(Number(btn.dataset.bmoveUp), -1);
+      renderBuilderPagesGrid();
+    };
+  });
+  grid.querySelectorAll("[data-bmove-dn]").forEach((btn) => {
+    btn.onclick = () => {
+      builder.movePage(Number(btn.dataset.bmoveDn), 1);
+      renderBuilderPagesGrid();
+    };
+  });
+  grid.querySelectorAll("[data-bdel]").forEach((btn) => {
+    btn.onclick = () => {
+      builder.removePage(Number(btn.dataset.bdel));
+      renderBuilderPagesGrid();
+    };
+  });
+}
+
+function bindBookBuilderEvents() {
+  const progBox = document.getElementById("builderProgBox");
+  const progFill = document.getElementById("builderProgFill");
+  const progText = document.getElementById("builderProgText");
+
+  const setProg = (pct, msg) => {
+    progBox.classList.remove("hidden");
+    progFill.style.width = `${pct}%`;
+    progText.textContent = msg;
+  };
+
+  document.getElementById("bldAddImagesInput").onchange = async (e) => {
+    if (!e.target.files.length) return;
+    try {
+      await builder.addImageFiles(e.target.files, setProg);
+      renderBuilderPagesGrid();
+      showToast(`${e.target.files.length} halaman gambar ditambahkan!`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      e.target.value = "";
+      setTimeout(() => progBox.classList.add("hidden"), 1500);
+    }
+  };
+
+  document.getElementById("bldAddPdfInput").onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      await builder.addPdfFile(file, setProg);
+      renderBuilderPagesGrid();
+      showToast("Seluruh halaman PDF berhasil diimpor!", "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      e.target.value = "";
+      setTimeout(() => progBox.classList.add("hidden"), 1500);
+    }
+  };
+
+  document.getElementById("bldAddCoverBtn").onclick = async () => {
+    await builder.addCustomTemplatePage({
+      title: document.getElementById("bldTitle").value.trim() || "ENGLISH MODULE",
+      subtitle: document.getElementById("bldSubtitle").value.trim() || "Jagat Education Center",
+      badge: document.getElementById("bldCoverBadge").value.trim() || "UNIT 01",
+      bgColor: document.getElementById("bldCoverBg").value,
+      accentColor: document.getElementById("bldCoverAccent").value,
+      insertAtTop: document.getElementById("bldCoverAtTop").checked
+    });
+    renderBuilderPagesGrid();
+    showToast("Halaman sampul kustom ditambahkan!", "success");
+  };
+
+  document.getElementById("bldClearBtn").onclick = async () => {
+    if (builder.getPages().length === 0) return;
+    if (!(await showConfirm("Reset Kerangka", "Hapus semua halaman dari kerangka buku ini?"))) return;
+    builder.clearAll();
+    renderBuilderPagesGrid();
+  };
+
+  document.getElementById("bldDownloadZipBtn").onclick = async () => {
+    const code = document.getElementById("bldFolderCode").value.trim();
+    const title = document.getElementById("bldTitle").value.trim();
+    try {
+      const zipBlob = await builder.buildStandardProjectZip(
+        code,
+        {
+          title,
+          subtitle: document.getElementById("bldSubtitle").value.trim(),
+          category: document.getElementById("bldCategory").value.trim()
+        },
+        setProg
+      );
+      const url = URL.createObjectURL(zipBlob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${code}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`File ${code}.zip berhasil dibuat & diunduh!`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  document.getElementById("bldDirectPublishBtn").onclick = async () => {
+    if (!ghConfig?.token || !ghConfig?.owner || !ghConfig?.repo) {
+      showToast("Lengkapi konfigurasi GitHub API di menu Settings terlebih dahulu!", "error");
+      switchAdminTab("tabSettings");
+      return;
+    }
+    const code = document.getElementById("bldFolderCode").value.trim();
+    const title = document.getElementById("bldTitle").value.trim();
+    if (!code || !title) {
+      showToast("Kode folder rilis dan judul buku wajib diisi.", "error");
+      return;
+    }
+
+    try {
+      const secretKey = JecCrypto.generateSecretKey();
+      const gh = new GitHubPublisher(ghConfig);
+      const res = await builder.directEncryptAndPublish(code, secretKey, gh, setProg);
+
+      await saveNewBookRecord({
+        folderCode: res.folderCode,
+        title,
+        subtitle: document.getElementById("bldSubtitle").value.trim(),
+        category: document.getElementById("bldCategory").value.trim(),
+        totalPages: res.totalPages,
+        secretKey
+      });
+
+      showToast(`Buku ${title} (${res.totalPages} hal) terenkripsi & terbit!`, "success");
+      await refreshAllData();
+      switchAdminTab("tabCatalog");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+}
+
+// ==========================================================================
+// 5. UPLOAD & KATALOG
+// ==========================================================================
+function renderBooksUI() {
+  const listEl = document.getElementById("booksListContainer");
+  const cfgSel = document.getElementById("cfgBookSelect");
+  const embSel = document.getElementById("embBookSelect");
+
+  if (booksCache.length === 0) {
+    listEl.innerHTML = `<p style="color:var(--muted);font-size:13px;">Belum ada buku terbit.</p>`;
+    cfgSel.innerHTML = embSel.innerHTML = "";
+    return;
+  }
+
+  listEl.innerHTML = booksCache
+    .map(
+      (b) => `
+    <div class="item-row">
+      <div>
+        <strong>${b.title}</strong> <span class="badge">Folder: ${b.folderCode}</span>
+        <div style="font-size:12px;color:var(--muted);margin-top:3px;">${b.category} • ${b.totalPages} Halaman</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">
+        <a href="r.html?book=${encodeURIComponent(b.id)}&preview=admin" target="_blank" class="btn btn-sm btn-primary">Preview</a>
+        <button class="btn btn-sm btn-soft" data-cfg-book="${b.id}">Engine</button>
+        <button class="btn btn-sm btn-danger" data-del-book="${b.id}">Hapus</button>
+      </div>
+    </div>
+  `
+    )
+    .join("");
+
+  listEl.querySelectorAll("[data-cfg-book]").forEach((btn) => {
+    btn.onclick = () => {
+      cfgSel.value = btn.dataset.cfgBook;
+      cfgSel.dispatchEvent(new Event("change"));
+      switchAdminTab("tabEngine");
+    };
+  });
+
+  listEl.querySelectorAll("[data-del-book]").forEach((btn) => {
+    btn.onclick = async () => {
+      if (!(await showConfirm("Hapus Buku", "Hapus metadata buku ini dari katalog Firebase?"))) return;
+      await deleteBookRecord(btn.dataset.delBook);
+      showToast("Buku dihapus dari katalog", "success");
+      await refreshAllData();
+    };
+  });
+
+  const opts = booksCache
+    .map((b) => `<option value="${b.id}">[${b.folderCode}] ${b.title}</option>`)
+    .join("");
+  cfgSel.innerHTML = opts;
+  embSel.innerHTML = opts;
+
+  populateEngineForm(booksCache[0]);
+  loadEmbedsForSelectedBook();
+}
+
+function bindUploadEvents() {
+  document.getElementById("startUploadBtn").onclick = async () => {
+    if (!ghConfig?.token || !ghConfig?.owner || !ghConfig?.repo) {
+      showToast("Lengkapi konfigurasi GitHub API di menu Settings terlebih dahulu!", "error");
+      switchAdminTab("tabSettings");
+      return;
+    }
+    const folderCode = document.getElementById("upFolderCode").value.trim();
+    const title = document.getElementById("upTitle").value.trim();
+    const subtitle = document.getElementById("upSubtitle").value.trim();
+    const category = document.getElementById("upCategory").value.trim();
+    const secretKey = document.getElementById("upSecretKey").value.trim();
+    const zipFile = document.getElementById("upZipFile").files[0];
+
+    if (!folderCode || !title || !zipFile || !secretKey) {
+      showToast("Kode folder, judul, kunci enkripsi, dan file ZIP wajib diisi.", "error");
+      return;
+    }
+
+    const progBox = document.getElementById("uploadProgBox");
+    const progFill = document.getElementById("uploadProgFill");
+    const progText = document.getElementById("uploadProgText");
+    progBox.classList.remove("hidden");
+
+    try {
+      const gh = new GitHubPublisher(ghConfig);
+      const result = await gh.processAndUploadBookZip(
+        zipFile,
+        folderCode,
+        secretKey,
+        (pct, msg) => {
+          progFill.style.width = `${pct}%`;
+          progText.textContent = msg;
+        }
+      );
+
+      await saveNewBookRecord({
+        folderCode: result.folderCode,
+        title,
+        subtitle,
+        category,
+        totalPages: result.totalPages,
+        secretKey
+      });
+
+      showToast(`Sukses! ${result.uploadedCount} file .jec terbit di f/${result.folderCode}/`, "success");
+      document.getElementById("upSecretKey").value = JecCrypto.generateSecretKey();
+      await refreshAllData();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+}
+
+// ==========================================================================
+// 6. ENGINE (b/<kode>.js), TEMA & BACKGROUND LOGO REPEAT
+// ==========================================================================
+function applyConfigObjectToEngineForm(cfg) {
+  document.querySelectorAll("[data-cfg]").forEach((el) => {
+    el.checked = Boolean(cfg[el.dataset.cfg]);
+  });
+  document.getElementById("cfgAutoFlipSec").value = cfg.autoFlipInterval || 5;
+  document.getElementById("cfgMenuPos").value = cfg.menuPosition || "bottom";
+  document.getElementById("cfgBgType").value = cfg.bgType || "color";
+  document.getElementById("cfgBgValue").value = cfg.bgValue || "#0f172a";
+  document.getElementById("cfgToolbarBg").value = cfg.toolbarBg || "#1e293b";
+  document.getElementById("cfgAccent").value = cfg.accentColor || "#2563eb";
+  document.getElementById("cfgTextColor").value = cfg.textColor || "#f8fafc";
+  document.getElementById("cfgBrandTitle").value = cfg.brandTitle || "";
+  document.getElementById("cfgLogoUrl").value = cfg.logoUrl || "assets/l/l.svg";
+
+  // Pola Logo Repeat (assets/l/l.svg)
+  document.getElementById("cfgBgLogoRepeat").checked = cfg.bgLogoRepeat ?? true;
+  document.getElementById("cfgBgLogoUrl").value = cfg.bgLogoUrl || "assets/l/l.svg";
+  document.getElementById("cfgBgLogoSize").value = cfg.bgLogoSize || 110;
+  document.getElementById("cfgBgLogoOpacity").value = cfg.bgLogoOpacity ?? 0.08;
+}
+
+async function populateEngineForm(book) {
+  if (!book) return;
+  document.getElementById("cfgTitle").value = book.title || "";
+  document.getElementById("cfgSubtitle").value = book.subtitle || "";
+  document.getElementById("cfgCategory").value = book.category || "";
+
+  const cfg = await loadDecryptedBookConfig(book);
+  applyConfigObjectToEngineForm(cfg);
+}
+
+function readEngineFormConfig() {
+  const cfg = { ...DEFAULT_BOOK_CONFIG };
+  document.querySelectorAll("[data-cfg]").forEach((el) => {
+    cfg[el.dataset.cfg] = el.checked;
+  });
+  cfg.autoFlipInterval = Number(document.getElementById("cfgAutoFlipSec").value) || 5;
+  cfg.menuPosition = document.getElementById("cfgMenuPos").value;
+  cfg.bgType = document.getElementById("cfgBgType").value;
+  cfg.bgValue = document.getElementById("cfgBgValue").value.trim() || "#0f172a";
+  cfg.toolbarBg = document.getElementById("cfgToolbarBg").value;
+  cfg.accentColor = document.getElementById("cfgAccent").value;
+  cfg.textColor = document.getElementById("cfgTextColor").value;
+  cfg.brandTitle = document.getElementById("cfgBrandTitle").value.trim();
+  cfg.logoUrl = document.getElementById("cfgLogoUrl").value.trim() || "assets/l/l.svg";
+
+  // Pola Logo Repeat (assets/l/l.svg)
+  cfg.bgLogoRepeat = document.getElementById("cfgBgLogoRepeat").checked;
+  cfg.bgLogoUrl = document.getElementById("cfgBgLogoUrl").value.trim() || "assets/l/l.svg";
+  cfg.bgLogoSize = Number(document.getElementById("cfgBgLogoSize").value) || 110;
+  cfg.bgLogoOpacity = Number(document.getElementById("cfgBgLogoOpacity").value) || 0.08;
+  return cfg;
+}
+
+async function loadPresetsDropdown() {
+  const presets = await fetchPresets();
+  const sel = document.getElementById("presetSelect");
+  sel.innerHTML =
+    `<option value="">-- Pilih Preset --</option>` +
+    Object.entries(presets)
+      .map(([k, v]) => `<option value="${k}">${v.name}</option>`)
+      .join("");
+  sel.dataset.json = JSON.stringify(presets);
+}
+
+function bindEngineEvents() {
+  document.getElementById("cfgBookSelect").onchange = (e) => {
+    const book = booksCache.find((b) => b.id === e.target.value);
+    populateEngineForm(book);
+  };
+
+  document.getElementById("previewFromEngineBtn").onclick = () => {
+    const bookId = document.getElementById("cfgBookSelect").value;
+    if (bookId) window.open(`r.html?book=${encodeURIComponent(bookId)}&preview=admin`, "_blank");
+  };
+
+  document.getElementById("saveEngineCfgBtn").onclick = async () => {
+    const bookId = document.getElementById("cfgBookSelect").value;
+    const book = booksCache.find((b) => b.id === bookId);
+    if (!book) return;
+    try {
+      await updateBookSettings(
+        bookId,
+        {
+          title: document.getElementById("cfgTitle").value.trim(),
+          subtitle: document.getElementById("cfgSubtitle").value.trim(),
+          category: document.getElementById("cfgCategory").value.trim()
+        },
+        readEngineFormConfig(),
+        book.secretKey
+      );
+      showToast("Pengaturan mesin & tema buku tersimpan!", "success");
+      await refreshAllData();
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  document.getElementById("saveAsPresetBtn").onclick = async () => {
+    const name =
+      document.getElementById("cfgBrandTitle").value.trim() || `Preset_${Date.now().toString(36)}`;
+    await savePreset(name, readEngineFormConfig());
+    showToast(`Preset "${name}" disimpan`, "success");
+    await loadPresetsDropdown();
+  };
+
+  document.getElementById("applyPresetBtn").onclick = () => {
+    const sel = document.getElementById("presetSelect");
+    if (!sel.value) return;
+    const presets = JSON.parse(sel.dataset.json || "{}");
+    const cfg = presets[sel.value]?.config;
+    if (!cfg) return;
+    applyConfigObjectToEngineForm({ ...DEFAULT_BOOK_CONFIG, ...cfg });
+    showToast("Preset diterapkan. Klik Simpan Pengaturan.", "info");
+  };
+}
+
+// ==========================================================================
+// 7. EMBED INTERAKTIF
+// ==========================================================================
+async function loadEmbedsForSelectedBook() {
+  const bookId = document.getElementById("embBookSelect").value;
+  const book = booksCache.find((b) => b.id === bookId);
+  const box = document.getElementById("embedListContainer");
+  if (!book) {
+    box.innerHTML = "";
+    return;
+  }
+
+  currentEmbeds = await loadBookEmbeds(bookId, book.secretKey);
+  if (currentEmbeds.length === 0) {
+    box.innerHTML = `<p style="color:var(--muted);font-size:13px;">Belum ada elemen interaktif di buku ini.</p>`;
+    return;
+  }
+
+  box.innerHTML = currentEmbeds
+    .map(
+      (item, idx) => `
+    <div class="item-row">
+      <div>
+        <span class="badge">Hal ${item.page}</span> <strong>${item.label || item.type}</strong>
+        <div style="font-size:12px;color:var(--muted);">Tipe: ${item.type} (${item.displayMode}) • X:${item.x}%, Y:${item.y}%, W:${item.w}%, H:${item.h}%</div>
+      </div>
+      <button class="btn btn-sm btn-danger" data-del-emb="${idx}">Hapus</button>
+    </div>
+  `
+    )
+    .join("");
+
+  box.querySelectorAll("[data-del-emb]").forEach((btn) => {
+    btn.onclick = async () => {
+      currentEmbeds.splice(Number(btn.dataset.delEmb), 1);
+      await saveBookEmbeds(bookId, currentEmbeds, book.secretKey);
+      showToast("Elemen dihapus", "success");
+      loadEmbedsForSelectedBook();
+    };
+  });
+}
+
+function bindEmbedEvents() {
+  document.getElementById("embBookSelect").onchange = loadEmbedsForSelectedBook;
+
+  document.getElementById("uploadEmbMediaBtn").onclick = async () => {
+    const book = booksCache.find((b) => b.id === document.getElementById("embBookSelect").value);
+    const file = document.getElementById("embMediaFile").files[0];
+    if (!book || !file || !ghConfig?.token) {
+      showToast("Pilih buku, file media, dan pastikan GitHub API sudah diatur.", "error");
+      return;
+    }
+    try {
+      const gh = new GitHubPublisher(ghConfig);
+      const path = await gh.uploadEncryptedMediaAsset(file, book.folderCode, book.secretKey);
+      document.getElementById("embPayload").value = path;
+      showToast(`Media terenkripsi diunggah: ${path}`, "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  };
+
+  document.getElementById("addEmbedBtn").onclick = async () => {
+    const bookId = document.getElementById("embBookSelect").value;
+    const book = booksCache.find((b) => b.id === bookId);
+    const payload = document.getElementById("embPayload").value.trim();
+    if (!book || !payload) {
+      showToast("Pilih buku dan isi konten elemen terlebih dahulu.", "error");
+      return;
+    }
+
+    currentEmbeds.push({
+      id: `emb_${Date.now().toString(36)}`,
+      page: Number(document.getElementById("embPage").value) || 1,
+      type: document.getElementById("embType").value,
+      displayMode: document.getElementById("embDisplayMode").value,
+      label: document.getElementById("embLabel").value.trim(),
+      x: Number(document.getElementById("embX").value) || 10,
+      y: Number(document.getElementById("embY").value) || 10,
+      w: Number(document.getElementById("embW").value) || 25,
+      h: Number(document.getElementById("embH").value) || 10,
+      payload
+    });
+
+    await saveBookEmbeds(bookId, currentEmbeds, book.secretKey);
+    document.getElementById("embPayload").value = "";
+    document.getElementById("embLabel").value = "";
+    showToast("Elemen interaktif terenkripsi disimpan!", "success");
+    loadEmbedsForSelectedBook();
+  };
+}
+
+// ==========================================================================
+// 8. SETTINGS (GITHUB API)
+// ==========================================================================
+function bindSettingsEvents() {
+  document.getElementById("saveGhCfgBtn").onclick = async () => {
+    const payload = {
+      owner: document.getElementById("ghOwner").value.trim(),
+      repo: document.getElementById("ghRepo").value.trim(),
+      branch: document.getElementById("ghBranch").value.trim() || "main",
+      token: document.getElementById("ghToken").value.trim()
+    };
+    if (!payload.owner || !payload.repo || !payload.token) {
+      showToast("Owner, Repo, dan Token wajib diisi.", "error");
+      return;
+    }
+    await setDoc(doc(db, "admin_secrets", "github"), payload);
+    ghConfig = payload;
+    showToast("Konfigurasi GitHub API tersimpan aman!", "success");
+  };
+}

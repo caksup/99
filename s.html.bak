@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rak Buku Saya — Jagat Education Center</title>
+  <style>
+    :root {
+      --bg: #f1f5f9; --surface: #ffffff; --navy: #0f172a;
+      --primary: #2563eb; --text: #0f172a; --muted: #64748b; --border: #e2e8f0;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+
+    .header {
+      background: var(--navy); color: #fff; padding: 16px 20px;
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .student-meta h1 { font-size: 16px; font-weight: 700; }
+    .student-meta p { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+    .logout-btn {
+      background: rgba(255,255,255,0.12); color: #fff; border: none; padding: 8px 14px;
+      border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .logout-btn:hover { background: rgba(239,68,68,0.85); }
+
+    .container { max-width: 1020px; margin: 24px auto; padding: 0 16px 40px; }
+    .section-title { font-size: 18px; font-weight: 700; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+
+    .book-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 18px;
+    }
+    .book-card {
+      background: var(--surface); border-radius: 14px; border: 1px solid var(--border);
+      overflow: hidden; display: flex; flex-direction: column;
+      box-shadow: 0 4px 14px rgba(15,23,42,0.05); transition: transform .2s, box-shadow .2s;
+    }
+    .book-card:hover { transform: translateY(-3px); box-shadow: 0 10px 24px rgba(15,23,42,0.1); }
+    .cover-box {
+      aspect-ratio: 3 / 4; background: #e2e8f0; position: relative;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .cover-box img { width: 100%; height: 100%; object-fit: cover; }
+    .cover-badge {
+      position: absolute; top: 10px; left: 10px; background: rgba(15,23,42,0.78);
+      color: #fff; font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 99px;
+    }
+    .book-body { padding: 14px; flex: 1; display: flex; flex-direction: column; }
+    .book-title { font-size: 15px; font-weight: 700; line-height: 1.35; margin-bottom: 4px; }
+    .book-sub { font-size: 12px; color: var(--muted); margin-bottom: 12px; flex: 1; }
+    .prog-info { font-size: 12px; color: #2563eb; font-weight: 600; margin-bottom: 10px; }
+    .open-btn {
+      width: 100%; padding: 10px; background: var(--primary); color: #fff; border: none;
+      border-radius: 9px; font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; text-decoration: none;
+    }
+    .open-btn:hover { background: #1d4ed8; }
+    .empty-box {
+      background: #fff; border: 1px dashed #cbd5e1; border-radius: 14px;
+      padding: 40px 20px; text-align: center; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <div class="student-meta">
+      <h1 id="stuNameHeader">Memuat...</h1>
+      <p id="stuBatchHeader">ID: — • Kelas: —</p>
+    </div>
+    <button id="logoutBtn" class="logout-btn">Keluar</button>
+  </header>
+
+  <main class="container">
+    <h2 class="section-title">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+      </svg>
+      Materi Pembelajaran Anda
+    </h2>
+    <div id="booksGrid" class="book-grid"></div>
+  </main>
+
+  <script type="module">
+    import { db, doc, getDoc } from "./js/fc.js";
+    import { JecCrypto } from "./js/jecc.js";
+    import { showToast } from "./js/ui-fb.js";
+
+    const rawSession = sessionStorage.getItem("jec_student");
+    if (!rawSession) {
+      window.location.href = "index.html";
+    }
+    const session = JSON.parse(rawSession);
+
+    document.getElementById("stuNameHeader").textContent = session.name;
+    document.getElementById("stuBatchHeader").textContent = `ID: ${session.id} • ${session.batchName}`;
+
+    document.getElementById("logoutBtn").onclick = () => {
+      sessionStorage.removeItem("jec_student");
+      window.location.href = "index.html";
+    };
+
+    async function loadShelf() {
+      const grid = document.getElementById("booksGrid");
+      grid.innerHTML = "<p style='color:#64748b;'>Memuat daftar materi terenkripsi...</p>";
+
+      try {
+        // Ambil ulang data terbaru agar sinkron jika admin baru saja assign materi
+        const [stuSnap, batchSnap] = await Promise.all([
+          getDoc(doc(db, "students", session.id)),
+          getDoc(doc(db, "batches", session.batchCode))
+        ]);
+
+        if (!stuSnap.exists() || stuSnap.data().active === false) {
+          sessionStorage.removeItem("jec_student");
+          window.location.href = "index.html";
+          return;
+        }
+
+        const stuData = stuSnap.data();
+        const batchBooks = batchSnap.exists() ? (batchSnap.data().bookIds || []) : [];
+        const extraBooks = stuData.extraBooks || [];
+        const allBookIds = [...new Set([...batchBooks, ...extraBooks])];
+        const progressMap = stuData.progress || {};
+
+        if (allBookIds.length === 0) {
+          grid.innerHTML = `<div class="empty-box" style="grid-column:1/-1;">Belum ada materi buku yang diterbitkan untuk kelas Anda.</div>`;
+          return;
+        }
+
+        const bookSnaps = await Promise.all(allBookIds.map((id) => getDoc(doc(db, "books", id))));
+        const books = [];
+        bookSnaps.forEach((s) => {
+          if (s.exists() && s.data().published !== false) {
+            books.push({ id: s.id, ...s.data() });
+          }
+        });
+
+        if (books.length === 0) {
+          grid.innerHTML = `<div class="empty-box" style="grid-column:1/-1;">Materi sedang dipersiapkan oleh tutor.</div>`;
+          return;
+        }
+
+        grid.innerHTML = books.map((b) => {
+          const lastPage = progressMap[b.id] || localStorage.getItem(`jec_prog_${session.id}_${b.id}`) || 1;
+          return `
+            <article class="book-card">
+              <div class="cover-box" id="cover_${b.id}">
+                <span class="cover-badge">${b.category || "Modul"}</span>
+                <span style="font-size:12px;color:#64748b;">Membuka sampul...</span>
+              </div>
+              <div class="book-body">
+                <div class="book-title">${b.title}</div>
+                <div class="book-sub">${b.subtitle || ""}</div>
+                <div class="prog-info">Progres: Halaman ${lastPage} dari ${b.totalPages}</div>
+                <a class="open-btn" href="r.html?book=${encodeURIComponent(b.id)}">Buka Materi</a>
+              </div>
+            </article>
+          `;
+        }).join("");
+
+        // Dekripsi sampul halaman 1 (f/<kode>/1.jec) secara paralel
+        books.forEach(async (b) => {
+          const box = document.getElementById(`cover_${b.id}`);
+          try {
+            const { blobUrl } = await JecCrypto.fetchAndDecryptToBlobUrl(
+              `f/${b.folderCode}/1.jec`,
+              b.secretKey
+            );
+            const img = document.createElement("img");
+            img.alt = b.title;
+            img.onload = () => URL.revokeObjectURL(blobUrl);
+            img.src = blobUrl;
+            box.querySelector("span:last-child").replaceWith(img);
+          } catch {
+            box.querySelector("span:last-child").textContent = `Kode: ${b.folderCode}`;
+          }
+        });
+      } catch (err) {
+        showToast("Gagal memuat rak buku: " + err.message, "error");
+      }
+    }
+
+    loadShelf();
+  </script>
+</body>
+</html>

@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>JEC Digital Library — Portal Siswa &amp; Perpustakaan</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-soft: rgba(255, 255, 255, 0.05);
+      --border: rgba(255, 255, 255, 0.12);
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --accent: #f59e0b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #1e3a8a 0%, #0f172a 55%, #090d16 100%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .portal-shell {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 24px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .brand-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .brand-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(37, 99, 235, 0.18);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+    }
+    .brand-logo img { width: 100%; height: 100%; object-fit: contain; }
+    .brand-title h1 { font-size: 18px; font-weight: 800; line-height: 1.2; }
+    .brand-title p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .admin-link-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--card-soft);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+      transition: color 0.2s, background 0.2s;
+    }
+    .admin-link-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 5px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+    .mode-tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      transition: all 0.2s;
+    }
+    .mode-tab-btn.active {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4);
+    }
+
+    .panel-box.hidden { display: none; }
+
+    .field { margin-bottom: 14px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-bottom: 6px;
+    }
+    .input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .input-icon {
+      position: absolute;
+      left: 12px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .field input {
+      width: 100%;
+      padding: 12px 14px 12px 38px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .field input:focus { border-color: #60a5fa; }
+
+    .btn-submit {
+      width: 100%;
+      padding: 13px 16px;
+      border: none;
+      border-radius: 12px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.2s, transform 0.15s;
+    }
+    .btn-submit:hover { background: var(--primary-hover); }
+    .btn-submit:active { transform: scale(0.98); }
+
+    .public-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 360px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .pub-book-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .pub-book-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .pub-book-title {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+    .pub-book-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+    .pub-token-notice {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fcd34d;
+      font-size: 12px;
+      line-height: 1.45;
+      padding: 8px 10px;
+      border-radius: 10px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+    .pub-unlock-row {
+      display: flex;
+      gap: 8px;
+      margin-top: 2px;
+    }
+    .pub-unlock-row input {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #1e293b;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+    .pub-unlock-btn {
+      padding: 9px 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: #0f172a;
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .pub-unlock-btn:hover { filter: brightness(1.08); }
+  </style>
+</head>
+<body>
+
+  <div class="portal-shell">
+    <div class="brand-head">
+      <div class="brand-left">
+        <div class="brand-logo">
+          <img src="assets/l/l.svg" alt="Logo JEC" onerror="this.style.display='none'">
+        </div>
+        <div class="brand-title">
+          <h1>Perpustakaan Digital JEC</h1>
+          <p>Jagat Education Center • Interactive Flipbook</p>
+        </div>
+      </div>
+      <a href="ajec.html" class="admin-link-btn" id="adminShortcutBtn" title="Admin Studio"></a>
+    </div>
+
+    <div class="mode-tabs">
+      <button type="button" class="mode-tab-btn active" id="tabBtnStudent">
+        <span id="icoTabStu"></span>
+        <span>Login Siswa</span>
+      </button>
+      <button type="button" class="mode-tab-btn" id="tabBtnPublic">
+        <span id="icoTabPub"></span>
+        <span>Buku Publik Token</span>
+      </button>
+    </div>
+
+    <!-- PANEL 1: LOGIN SISWA -->
+    <div id="panelStudentLogin" class="panel-box">
+      <form id="studentLoginForm">
+        <div class="field">
+          <label for="stuIdInput">ID Siswa (6 Digit)</label>
+          <div class="input-wrap">
+            <span class="input-icon" id="icoFieldId"></span>
+            <input type="text" id="stuIdInput" maxlength="10" required placeholder="Contoh: 260101" autocomplete="username">
+          </div>
+        </div>
+        <div class="field">
+          <label for="stuPinInput">PIN Akses</label>
+          <div class="input-wrap">
+            <span class="input-icon" id="icoFieldPin"></span>
+            <input type="password" id="stuPinInput" maxlength="8" required placeholder="Masukkan PIN Anda" autocomplete="current-password">
+          </div>
+        </div>
+        <button type="submit" class="btn-submit" id="btnLoginSubmit">
+          <span id="icoBtnLogin"></span>
+          <span>Masuk ke Perpustakaan Siswa</span>
+        </button>
+      </form>
+    </div>
+
+    <!-- PANEL 2: PERPUSTAKAAN PUBLIK TOKEN -->
+    <div id="panelPublicToken" class="panel-box hidden">
+      <div id="publicBooksContainer" class="public-list">
+        <p style="text-align:center;color:var(--muted);font-size:13px;padding:20px;">Memuat daftar buku publik...</p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { db, doc, getDoc, updateDoc, serverTimestamp, logStudentActivity } from "./js/fc.js";
+    import { fetchPublicTokenBooks } from "./js/ab.js";
+    import { showToast } from "./js/ui-fb.js";
+    import { iconSvg } from "./js/i.js";
+
+    const SESSION_KEY = "jec_student_session";
+    const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 Hari
+
+    function savePersistentStudentSession(payload) {
+      const record = { ...payload, expiresAt: Date.now() + SESSION_TTL_MS };
+      localStorage.setItem(SESSION_KEY, JSON.stringify(record));
+      sessionStorage.setItem("jec_student", JSON.stringify(payload));
+    }
+
+    function restorePersistentStudentSession() {
+      try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed?.id || (parsed.expiresAt && Date.now() > parsed.expiresAt)) {
+          localStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem("jec_student");
+          return null;
+        }
+        const clean = { id: parsed.id, name: parsed.name, batchCode: parsed.batchCode };
+        sessionStorage.setItem("jec_student", JSON.stringify(clean));
+        return clean;
+      } catch {
+        return null;
+      }
+    }
+
+    // Cek sesi login tersimpan (auto-redirect jika masih aktif)
+    if (restorePersistentStudentSession() || sessionStorage.getItem("jec_student")) {
+      window.location.href = "s.html";
+    }
+
+    document.getElementById("adminShortcutBtn").innerHTML = iconSvg("settings", 17);
+    document.getElementById("icoTabStu").innerHTML = iconSvg("user", 16);
+    document.getElementById("icoTabPub").innerHTML = iconSvg("key", 16);
+    document.getElementById("icoFieldId").innerHTML = iconSvg("user", 16);
+    document.getElementById("icoFieldPin").innerHTML = iconSvg("lock", 16);
+    document.getElementById("icoBtnLogin").innerHTML = iconSvg("library", 18);
+
+    const tabBtnStudent = document.getElementById("tabBtnStudent");
+    const tabBtnPublic = document.getElementById("tabBtnPublic");
+    const panelStudent = document.getElementById("panelStudentLogin");
+    const panelPublic = document.getElementById("panelPublicToken");
+    let publicLoaded = false;
+
+    tabBtnStudent.onclick = () => {
+      tabBtnStudent.classList.add("active");
+      tabBtnPublic.classList.remove("active");
+      panelStudent.classList.remove("hidden");
+      panelPublic.classList.add("hidden");
+    };
+
+    tabBtnPublic.onclick = async () => {
+      tabBtnPublic.classList.add("active");
+      tabBtnStudent.classList.remove("active");
+      panelPublic.classList.remove("hidden");
+      panelStudent.classList.add("hidden");
+      if (!publicLoaded) {
+        publicLoaded = true;
+        await loadPublicTokenLibrary();
+      }
+    };
+
+    // 1. Proses Login Siswa
+    document.getElementById("studentLoginForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const stuId = document.getElementById("stuIdInput").value.trim();
+      const pin = document.getElementById("stuPinInput").value.trim();
+
+      if (!stuId || !pin) {
+        showToast("ID Siswa dan PIN wajib diisi.", "error");
+        return;
+      }
+
+      const btn = document.getElementById("btnLoginSubmit");
+      btn.disabled = true;
+
+      try {
+        const stuSnap = await getDoc(doc(db, "students", stuId));
+        if (!stuSnap.exists()) {
+          throw new Error("ID Siswa tidak terdaftar.");
+        }
+
+        const data = stuSnap.data();
+        if (data.active === false) {
+          throw new Error("Akun siswa dinonaktifkan. Hubungi Admin JEC.");
+        }
+        if (String(data.pin) !== pin) {
+          throw new Error("PIN akses salah.");
+        }
+
+        savePersistentStudentSession({
+          id: stuSnap.id,
+          name: data.name,
+          batchCode: data.batchCode
+        });
+
+        await updateDoc(doc(db, "students", stuSnap.id), {
+          lastActive: serverTimestamp()
+        }).catch(() => {});
+
+        logStudentActivity({
+          studentId: stuSnap.id,
+          studentName: data.name,
+          batchCode: data.batchCode,
+          action: "Login Portal Siswa"
+        });
+
+        showToast(`Selamat datang, ${data.name}!`, "success");
+        setTimeout(() => {
+          window.location.href = "s.html";
+        }, 400);
+      } catch (err) {
+        showToast(err.message, "error");
+        btn.disabled = false;
+      }
+    };
+
+    // 2. Muat Daftar Perpustakaan Publik Token
+    async function loadPublicTokenLibrary() {
+      const container = document.getElementById("publicBooksContainer");
+      try {
+        const books = await fetchPublicTokenBooks();
+        if (books.length === 0) {
+          container.innerHTML = `<p style="text-align:center;color:var(--muted);font-size:13px;padding:24px;">Belum ada buku publik bertoken yang tersedia saat ini.</p>`;
+          return;
+        }
+
+        container.innerHTML = books.map((bk) => `
+          <div class="pub-book-card">
+            <div class="pub-book-top">
+              <div>
+                <div class="pub-book-title">${iconSvg("book", 16)} <span>${bk.title}</span></div>
+                <div class="pub-book-meta">${bk.category || "Umum"} • ${bk.totalPages} Halaman</div>
+              </div>
+            </div>
+            <div class="pub-token-notice">
+              <span>${iconSvg("info", 16)}</span>
+              <span>${bk.tokenInfo || "Hubungi Admin Jagat Education Center untuk mendapatkan token akses buku ini."}</span>
+            </div>
+            <div class="pub-unlock-row">
+              <input type="text" id="tokInput_${bk.id}" placeholder="Masukkan Token Buku...">
+              <button type="button" class="pub-unlock-btn" data-unlock-book="${bk.id}">
+                ${iconSvg("unlock", 15)}
+                <span>Buka</span>
+              </button>
+            </div>
+          </div>
+        `).join("");
+
+        container.querySelectorAll("[data-unlock-book]").forEach((btn) => {
+          btn.onclick = () => {
+            const bId = btn.dataset.unlockBook;
+            const targetBook = books.find((x) => x.id === bId);
+            const inputVal = document.getElementById(`tokInput_${bId}`).value.trim().toUpperCase();
+
+            if (!inputVal) {
+              showToast("Masukkan token akses buku terlebih dahulu.", "error");
+              return;
+            }
+            if (!targetBook || inputVal !== String(targetBook.publicToken || "").trim().toUpperCase()) {
+              showToast("Token buku tidak cocok! Periksa kembali token dari Admin.", "error");
+              return;
+            }
+
+            sessionStorage.setItem(`jec_token_${bId}`, targetBook.publicToken);
+            localStorage.setItem(`jec_token_${bId}`, targetBook.publicToken);
+            if (document.documentElement.requestFullscreen) {
+              document.documentElement.requestFullscreen().catch(() => {});
+            }
+            window.location.href = `r.html?book=${encodeURIComponent(bId)}&access=token`;
+          };
+        });
+      } catch (err) {
+        container.innerHTML = `<p style="text-align:center;color:#f87171;font-size:13px;padding:16px;">Gagal memuat daftar buku: ${err.message}</p>`;
+      }
+    }
+  </script>
+</body>
+</html>

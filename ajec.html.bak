@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>JEC Admin Studio</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <link rel="stylesheet" href="css/a.css">
+</head>
+<body>
+
+  <!-- VIEW 1: ADMIN LOGIN -->
+  <div id="loginView" class="login-wrap">
+    <form id="adminLoginForm" class="login-card">
+      <div class="login-logo">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </div>
+      <h1 style="font-size:20px;margin-bottom:4px;">JEC Admin Studio</h1>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:20px;">Masuk dengan akun Firebase Admin Anda.</p>
+      <div class="field">
+        <label>Email Admin</label>
+        <input type="email" id="adminEmail" required placeholder="admin@domain.com">
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="adminPass" required placeholder="••••••••">
+      </div>
+      <button type="submit" class="btn btn-primary" style="width:100%;">Masuk Studio</button>
+    </form>
+  </div>
+
+  <!-- VIEW 2: ADMIN DASHBOARD -->
+  <div id="dashboardView" class="hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="topbar-badge">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+        </div>
+        <div>
+          <h2>JEC Admin Studio</h2>
+          <small id="adminAccountInfo">Admin Terverifikasi</small>
+        </div>
+      </div>
+      <button id="logoutBtn" class="btn btn-sm btn-danger">Keluar</button>
+    </header>
+
+    <main class="main">
+      <!-- 1. DASHBOARD STATISTIK -->
+      <section id="tabDashboard" class="tab-panel">
+        <div class="stats-grid">
+          <div class="stat-card" style="color:#2563eb;">
+            <div class="stat-icon" style="background:#eff6ff;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+            <div class="stat-val" id="statBatches">0</div>
+            <div class="stat-lbl">Total Kelas / Batch</div>
+          </div>
+          <div class="stat-card" style="color:#10b981;">
+            <div class="stat-icon" style="background:#ecfdf5;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+            <div class="stat-val" id="statStudents">0</div>
+            <div class="stat-lbl">Siswa Aktif</div>
+          </div>
+          <div class="stat-card" style="color:#7c3aed;">
+            <div class="stat-icon" style="background:#f5f3ff;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></div>
+            <div class="stat-val" id="statBooks">0</div>
+            <div class="stat-lbl">Buku Terenkripsi</div>
+          </div>
+          <div class="stat-card" style="color:#f59e0b;">
+            <div class="stat-icon" style="background:#fffbeb;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg></div>
+            <div class="stat-val" id="statPages">0</div>
+            <div class="stat-lbl">Total Halaman .jec</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3>Distribusi Kelas &amp; Materi</h3></div>
+            <div id="dashBatchSummary">Memuat statistik...</div>
+          </div>
+          <div class="card">
+            <div class="card-header"><h3>Preview Cepat Katalog</h3></div>
+            <div id="dashQuickBooks">Memuat katalog...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. MANAGE KELAS & SISWA -->
+      <section id="tabClasses" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header"><h3>Buat / Edit Kelas (Batch)</h3></div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Kode Batch 4 Digit (YYBB, misal: 2601)</label>
+              <input type="text" id="batchCodeInput" maxlength="4" placeholder="2601">
+            </div>
+            <div class="field">
+              <label>Nama Kelas / Program</label>
+              <input type="text" id="batchNameInput" placeholder="Grade 7 Reguler - Batch 01">
+            </div>
+          </div>
+          <button id="saveBatchBtn" class="btn btn-primary">Simpan Kelas</button>
+          <div id="batchesListContainer" style="margin-top:16px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Tambah / Edit Siswa (ID: 260101)</h3></div>
+          <div class="grid-3">
+            <div class="field">
+              <label>Pilih Kelas</label>
+              <select id="stuBatchSelect"></select>
+            </div>
+            <div class="field">
+              <label>ID Siswa (6 Digit Otomatis)</label>
+              <input type="text" id="stuIdInput" maxlength="6" placeholder="260101">
+            </div>
+            <div class="field">
+              <label>PIN Akses (4–6 Digit)</label>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="stuPinInput" maxlength="6">
+                <button type="button" id="genPinBtn" class="btn btn-sm btn-soft">Acak</button>
+              </div>
+            </div>
+          </div>
+          <div class="field">
+            <label>Nama Lengkap Siswa</label>
+            <input type="text" id="stuNameInput" placeholder="Ahmad Fauzi">
+          </div>
+          <button id="saveStudentBtn" class="btn btn-primary">Simpan Akun Siswa</button>
+          <div id="studentsListContainer" style="margin-top:16px;"></div>
+        </div>
+      </section>
+
+      <!-- 3. AKTIVITAS & ASSIGN KATALOG -->
+      <section id="tabActivity" class="tab-panel hidden">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3>Assign Katalog ke Kelas</h3></div>
+            <div class="field">
+              <label>Pilih Kelas Target</label>
+              <select id="assignBatchSelect"></select>
+            </div>
+            <div class="field">
+              <label>Centang Buku untuk Kelas Ini:</label>
+              <div id="assignBatchBooksBox"></div>
+            </div>
+            <button id="saveBatchAssignBtn" class="btn btn-primary">Terapkan ke Kelas</button>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>Assign Buku Bonus ke Siswa</h3></div>
+            <div class="field">
+              <label>Pilih Siswa Individual</label>
+              <select id="assignStuSelect"></select>
+            </div>
+            <div class="field">
+              <label>Centang Buku Tambahan:</label>
+              <div id="assignStuBooksBox"></div>
+            </div>
+            <button id="saveStuAssignBtn" class="btn btn-accent">Simpan Buku Bonus</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Progres Halaman Terakhir Siswa</h3></div>
+          <div id="studentProgressSummary">Memuat progres...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Log Aktivitas Siswa Terbaru</h3></div>
+          <div id="activityLogsContainer">Memuat riwayat aktivitas...</div>
+        </div>
+      </section>
+
+      <!-- 4. MANAGE BOOK (BOOK BUILDER & ZIP GENERATOR) -->
+      <section id="tabBuilder" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Identitas Kerangka Buku (Format Struktur 2178)</h3>
+            <span class="badge purple" id="builderPageCount">0 Halaman</span>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Kode Folder Rilis (misal: 2178)</label>
+              <input type="text" id="bldFolderCode" placeholder="2178">
+            </div>
+            <div class="field">
+              <label>Judul Materi / Buku</label>
+              <input type="text" id="bldTitle" placeholder="English Module Grade 7">
+            </div>
+            <div class="field">
+              <label>Subjudul / Keterangan</label>
+              <input type="text" id="bldSubtitle" placeholder="Semester Ganjil 2026">
+            </div>
+            <div class="field">
+              <label>Kategori / Jenjang</label>
+              <input type="text" id="bldCategory" placeholder="SMP / MTs">
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><h3>1. Impor Halaman (Gambar / PDF)</h3></div>
+            <div class="field">
+              <label>Pilih Banyak Gambar (JPG / PNG / WebP &rarr; Auto WebP)</label>
+              <input type="file" id="bldAddImagesInput" accept="image/*" multiple>
+            </div>
+            <div class="field">
+              <label>Atau Impor File PDF (Otomatis Pecah per Halaman)</label>
+              <input type="file" id="bldAddPdfInput" accept="application/pdf">
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><h3>2. Buat Halaman Sampul / Bab Kustom</h3></div>
+            <div class="grid-3">
+              <div class="field">
+                <label>Teks Badge</label>
+                <input type="text" id="bldCoverBadge" value="UNIT 01">
+              </div>
+              <div class="field">
+                <label>Warna Latar</label>
+                <input type="color" id="bldCoverBg" value="#1e3a8a">
+              </div>
+              <div class="field">
+                <label>Warna Aksen</label>
+                <input type="color" id="bldCoverAccent" value="#f59e0b">
+              </div>
+            </div>
+            <label class="switch-row" style="margin-bottom:10px;">
+              <span>Sisipkan di Halaman 1 (Sebagai Sampul Depan)</span>
+              <input type="checkbox" id="bldCoverAtTop" checked>
+            </label>
+            <button type="button" id="bldAddCoverBtn" class="btn btn-accent" style="width:100%;">+ Buat Halaman Sampul</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Susunan Halaman Buku</h3>
+            <button type="button" id="bldClearBtn" class="btn btn-sm btn-danger">Reset Semua</button>
+          </div>
+          <div id="builderPagesGrid" class="builder-grid">
+            <p style="color:var(--muted);font-size:13px;grid-column:1/-1;">Belum ada halaman. Unggah gambar, import PDF, atau buat sampul kustom di atas.</p>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;padding-top:14px;border-top:1px solid var(--border);">
+            <button type="button" id="bldDownloadZipBtn" class="btn btn-soft">Download ZIP Struktur 2178</button>
+            <button type="button" id="bldDirectPublishBtn" class="btn btn-success">Enkripsi .jec &amp; Publish Langsung ke GitHub</button>
+          </div>
+
+          <div id="builderProgBox" class="prog-box hidden">
+            <div class="prog-track"><div id="builderProgFill" class="prog-fill"></div></div>
+            <small id="builderProgText">Memproses...</small>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. UPLOAD & KATALOG -->
+      <section id="tabCatalog" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header"><h3>Publish Buku dari File .ZIP (.ZIP &rarr; Enkripsi .jec)</h3></div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Kode Folder Rilis (misal: 2178)</label>
+              <input type="text" id="upFolderCode" placeholder="2178">
+            </div>
+            <div class="field">
+              <label>Judul Materi / Buku</label>
+              <input type="text" id="upTitle" placeholder="English Module Grade 7 - Unit 1">
+            </div>
+            <div class="field">
+              <label>Subjudul / Keterangan</label>
+              <input type="text" id="upSubtitle" placeholder="Semester Ganjil 2026">
+            </div>
+            <div class="field">
+              <label>Kategori / Jenjang</label>
+              <input type="text" id="upCategory" placeholder="SMP / MTs">
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>File ZIP Hasil Build / FlipHTML5</label>
+              <input type="file" id="upZipFile" accept=".zip">
+            </div>
+            <div class="field">
+              <label>Kunci Enkripsi Buku</label>
+              <div style="display:flex;gap:6px;">
+                <input type="text" id="upSecretKey">
+                <button type="button" id="genBookKeyBtn" class="btn btn-sm btn-soft">Acak</button>
+              </div>
+            </div>
+          </div>
+          <button id="startUploadBtn" class="btn btn-primary">Enkripsi .jec &amp; Commit ke GitHub</button>
+          <div id="uploadProgBox" class="prog-box hidden">
+            <div class="prog-track"><div id="uploadProgFill" class="prog-fill"></div></div>
+            <small id="uploadProgText">Menyiapkan...</small>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Katalog Buku Terbit (Klik Preview untuk Uji Tampilan)</h3></div>
+          <div id="booksListContainer">Memuat katalog...</div>
+        </div>
+      </section>
+
+      <!-- 6. ENGINE & TEMA -->
+      <section id="tabEngine" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3>Pilih Buku &amp; Preset Template</h3>
+            <button type="button" id="previewFromEngineBtn" class="btn btn-sm btn-accent">Preview Buku</button>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Buku yang Diatur</label>
+              <select id="cfgBookSelect"></select>
+            </div>
+            <div class="field">
+              <label>Terapkan Preset Tersimpan</label>
+              <div style="display:flex;gap:6px;">
+                <select id="presetSelect"><option value="">-- Pilih Preset --</option></select>
+                <button type="button" id="applyPresetBtn" class="btn btn-sm btn-primary">Pakai</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="field"><label>Judul Buku</label><input type="text" id="cfgTitle"></div>
+            <div class="field"><label>Subjudul</label><input type="text" id="cfgSubtitle"></div>
+            <div class="field"><label>Kategori</label><input type="text" id="cfgCategory"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Sakelar Toolbar — Show / Hide (b/&lt;kode&gt;.js)</h3></div>
+          <div class="grid-3" id="showHideGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Logika Mesin — Yes / No (b/&lt;kode&gt;.js)</h3></div>
+          <div class="grid-3" id="yesNoGrid"></div>
+          <div class="grid-2" style="margin-top:12px;">
+            <div class="field">
+              <label>Interval Auto-Flip (Detik)</label>
+              <input type="number" id="cfgAutoFlipSec" min="2" max="60" value="5">
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Tema, Background &amp; Pola Logo Repeat</h3></div>
+          <div class="grid-3">
+            <div class="field">
+              <label>Posisi Menu Toolbar</label>
+              <select id="cfgMenuPos">
+                <option value="bottom">Bottom Bar (Bawah)</option>
+                <option value="top">Top Bar (Atas)</option>
+                <option value="left">Side Dock Kiri</option>
+                <option value="right">Side Dock Kanan</option>
+                <option value="floating">Floating Auto-Hide</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Tipe Background</label>
+              <select id="cfgBgType">
+                <option value="color">Warna Solid / Hex</option>
+                <option value="image">Gambar Background (.jec / URL)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Nilai Background (Hex atau URL)</label>
+              <input type="text" id="cfgBgValue" value="#0f172a" placeholder="#0f172a atau https://...">
+            </div>
+            <div class="field"><label>Warna Toolbar</label><input type="color" id="cfgToolbarBg" value="#1e293b"></div>
+            <div class="field"><label>Warna Aksen Tombol</label><input type="color" id="cfgAccent" value="#2563eb"></div>
+            <div class="field"><label>Warna Teks Toolbar</label><input type="color" id="cfgTextColor" value="#f8fafc"></div>
+            <div class="field"><label>Nama Brand Header</label><input type="text" id="cfgBrandTitle"></div>
+            <div class="field"><label>Path Logo Header</label><input type="text" id="cfgLogoUrl" value="assets/l/l.svg"></div>
+            <div class="field">
+              <label>Pola Logo Background (Repeat)</label>
+              <label class="switch-row">
+                <span>Tampilkan Pola Logo Repeat</span>
+                <input type="checkbox" id="cfgBgLogoRepeat" checked>
+              </label>
+            </div>
+            <div class="field">
+              <label>URL / Path Logo Repeat</label>
+              <input type="text" id="cfgBgLogoUrl" value="assets/l/l.svg">
+            </div>
+            <div class="field">
+              <label>Ukuran Tile Logo (px)</label>
+              <input type="number" id="cfgBgLogoSize" min="40" max="400" value="110">
+            </div>
+            <div class="field">
+              <label>Opasitas Pola (0.02 – 0.5)</label>
+              <input type="number" id="cfgBgLogoOpacity" step="0.02" min="0.02" max="0.5" value="0.08">
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:10px;">
+            <button id="saveEngineCfgBtn" class="btn btn-primary">Simpan Pengaturan Buku</button>
+            <button id="saveAsPresetBtn" class="btn btn-soft">Simpan sebagai Preset Baru</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. EMBED INTERAKTIF -->
+      <section id="tabEmbeds" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header"><h3>Tambah Konten Interaktif Halaman</h3></div>
+          <div class="grid-3">
+            <div class="field"><label>Pilih Buku</label><select id="embBookSelect"></select></div>
+            <div class="field"><label>Nomor Halaman Target</label><input type="number" id="embPage" min="1" value="1"></div>
+            <div class="field">
+              <label>Jenis Konten Interaktif</label>
+              <select id="embType">
+                <option value="youtube">YouTube Viewer (Modal)</option>
+                <option value="popup">Pop-Up Penjelasan / Materi</option>
+                <option value="audio">Audio Player (.jec / MP3)</option>
+                <option value="image_gif">Gambar / GIF (.jec / URL)</option>
+                <option value="page_link">Link Lompat ke Halaman Buku</option>
+                <option value="ext_link">Link Eksternal (URL)</option>
+                <option value="html_svg">Kode HTML Murni / SVG Inline</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Mode Tampil di Halaman</label>
+              <select id="embDisplayMode">
+                <option value="button">Tombol Badge Interaktif</option>
+                <option value="hotspot">Titik Hotspot Animasi</option>
+                <option value="inline">Render Langsung (HTML/SVG/GIF)</option>
+              </select>
+            </div>
+            <div class="field"><label>Label Tombol / Judul Pop-Up</label><input type="text" id="embLabel" placeholder="Tonton Video Penjelasan"></div>
+          </div>
+          <div class="grid-3" style="grid-template-columns: repeat(4, 1fr);">
+            <div class="field"><label>X (%)</label><input type="number" id="embX" min="0" max="95" value="10"></div>
+            <div class="field"><label>Y (%)</label><input type="number" id="embY" min="0" max="95" value="15"></div>
+            <div class="field"><label>W (%)</label><input type="number" id="embW" min="4" max="100" value="25"></div>
+            <div class="field"><label>H (%)</label><input type="number" id="embH" min="4" max="100" value="10"></div>
+          </div>
+          <div class="field">
+            <label>Isi Konten (URL YouTube, No. Halaman, Path .jec, Teks Pop-up, atau Kode HTML/SVG)</label>
+            <textarea id="embPayload" placeholder="URL YouTube, nomor halaman, path f/2178/media/audio.jec, atau kode <svg>...</svg>"></textarea>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;">
+            <input type="file" id="embMediaFile" style="max-width:260px;">
+            <button type="button" id="uploadEmbMediaBtn" class="btn btn-sm btn-soft">Enkripsi &amp; Upload Media ke GitHub</button>
+          </div>
+          <button id="addEmbedBtn" class="btn btn-primary">Tambahkan Elemen ke Halaman</button>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>Daftar Elemen Interaktif Buku Terpilih</h3></div>
+          <div id="embedListContainer">Pilih buku untuk melihat daftar elemen.</div>
+        </div>
+      </section>
+
+      <!-- 8. SETTINGS (GITHUB API) -->
+      <section id="tabSettings" class="tab-panel hidden">
+        <div class="card">
+          <div class="card-header"><h3>Konfigurasi GitHub API &amp; Repositori</h3></div>
+          <div class="grid-2">
+            <div class="field"><label>GitHub Username / Owner</label><input type="text" id="ghOwner" placeholder="caksup"></div>
+            <div class="field"><label>Nama Repository</label><input type="text" id="ghRepo" placeholder="jbook"></div>
+            <div class="field"><label>Branch</label><input type="text" id="ghBranch" value="main"></div>
+            <div class="field"><label>Personal Access Token (PAT)</label><input type="password" id="ghToken" placeholder="ghp_xxxxxxxxxxxx"></div>
+          </div>
+          <button id="saveGhCfgBtn" class="btn btn-primary">Simpan Konfigurasi GitHub</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- FLOATING BOTTOM NAVIGATION (8 MENU + RADAR PULSE) -->
+    <div class="bottom-nav-wrap">
+      <nav class="bottom-nav" aria-label="Menu Utama Admin">
+        <!-- 1. Dashboard -->
+        <button class="bnav-item active" data-tab="tabDashboard" title="Dashboard">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          </span>
+          <span class="bnav-label">Dashboard</span>
+        </button>
+
+        <!-- 2. Manage Kelas -->
+        <button class="bnav-item" data-tab="tabClasses" title="Manage Kelas">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </span>
+          <span class="bnav-label">Manage Kelas</span>
+        </button>
+
+        <!-- 3. Aktivitas -->
+        <button class="bnav-item" data-tab="tabActivity" title="Aktivitas">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </span>
+          <span class="bnav-label">Aktivitas</span>
+        </button>
+
+        <!-- 4. Manage Book -->
+        <button class="bnav-item" data-tab="tabBuilder" title="Manage Book">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9" y1="10" x2="15" y2="10"/></svg>
+          </span>
+          <span class="bnav-label">Manage Book</span>
+        </button>
+
+        <!-- 5. Upload & Katalog -->
+        <button class="bnav-item" data-tab="tabCatalog" title="Upload & Katalog">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </span>
+          <span class="bnav-label">Upload &amp; Katalog</span>
+        </button>
+
+        <!-- 6. Engine & Tema -->
+        <button class="bnav-item" data-tab="tabEngine" title="Engine & Tema">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          </span>
+          <span class="bnav-label">Engine &amp; Tema</span>
+        </button>
+
+        <!-- 7. Embed Interaktif -->
+        <button class="bnav-item" data-tab="tabEmbeds" title="Embed Interaktif">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+          </span>
+          <span class="bnav-label">Embed Interaktif</span>
+        </button>
+
+        <!-- 8. Settings -->
+        <button class="bnav-item" data-tab="tabSettings" title="Settings">
+          <span class="bnav-icon-wrap">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </span>
+          <span class="bnav-label">Settings</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initAdminStudio } from "./js/aui.js";
+    initAdminStudio();
+  </script>
+</body>
+</html>

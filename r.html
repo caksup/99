@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>JEC Interactive Flipbook</title>
+  <style>
+    :root {
+      --tb-bg: #1e293b;
+      --accent: #2563eb;
+      --tb-text: #f8fafc;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #0f172a;
+      background-size: cover;
+      background-position: center;
+      color: var(--tb-text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .hidden { display: none !important; }
+
+    /* Layer Pola Logo Repeat di Background (assets/l/l.svg) */
+    #bgPatternLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-repeat: repeat;
+    }
+
+    /* Layar Loading Sebelum Buku Terbuka */
+    .reader-loading-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 95;
+      background: linear-gradient(160deg, #0f172a 0%, #1e293b 100%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      text-align: center;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .reader-loading-overlay.fade-out {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .load-brand-tag {
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: #60a5fa;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(96, 165, 250, 0.3);
+      padding: 6px 14px;
+      border-radius: 99px;
+    }
+    .load-anim-box {
+      width: 132px;
+      height: 98px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .load-anim-box svg {
+      width: 100%;
+      height: 100%;
+    }
+    .load-book-title {
+      font-size: 18px;
+      font-weight: 800;
+      color: #f8fafc;
+      max-width: 340px;
+      line-height: 1.35;
+    }
+    .load-sub-hint {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+
+    /* Header Atas Selalu Terlihat */
+    .reader-top-header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 52px;
+      z-index: 45;
+      background: var(--tb-bg);
+      color: var(--tb-text);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+    }
+    .header-left-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .icon-only-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--tb-text);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      text-decoration: none;
+      flex-shrink: 0;
+      transition: background 0.18s, transform 0.14s;
+    }
+    .icon-only-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .icon-only-btn:active { transform: scale(0.92); }
+    .icon-only-btn.active { background: var(--accent); color: #ffffff; border-color: transparent; }
+
+    .header-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      object-fit: contain;
+      background: rgba(255, 255, 255, 0.1);
+      flex-shrink: 0;
+    }
+    .header-brand-title {
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Banner Batas Halaman Depan / Halaman Terakhir di Atas Buku */
+    .boundary-banner {
+      position: fixed;
+      top: 62px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 48;
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 6px 16px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .boundary-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* Stage Utama Flipbook */
+    #stageWrap {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      padding-top: 52px;
+      padding-bottom: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Tombol Navigasi Samping Kiri & Kanan */
+    .side-nav-btn {
+      position: fixed;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 30;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(15, 23, 42, 0.68);
+      backdrop-filter: blur(8px);
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s, background 0.2s;
+    }
+    .side-nav-btn:hover { background: var(--accent); transform: translateY(-50%) scale(1.08); }
+    .side-nav-btn:active { transform: translateY(-50%) scale(0.94); }
+    #prevSideBtn { left: 10px; }
+    #nextSideBtn { right: 10px; }
+
+    /* Progress Halaman Selalu Terlihat di Bawah Tengah */
+    .page-progress-pill {
+      position: fixed;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 44;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 5px 14px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      pointer-events: none;
+    }
+
+    /* Toolbar Navigasi Floating (Icon Saja, Max 6 Inti + Titik 3) */
+    .reader-toolbar {
+      position: fixed;
+      bottom: 48px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 42;
+      background: var(--tb-bg);
+      color: var(--tb-text);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 6px 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
+      transition: opacity 0.26s ease, transform 0.26s ease;
+    }
+    .reader-toolbar.auto-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(14px);
+    }
+    .toolbar-core-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Popover Menu Titik Tiga (⋮) */
+    .more-menu-popover {
+      position: fixed;
+      bottom: 98px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 50;
+      background: var(--tb-bg);
+      color: var(--tb-text);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 14px;
+      padding: 8px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+    .more-menu-popover.active { display: flex; }
+
+    /* Drawer Thumbnail */
+    .thumb-drawer {
+      position: fixed;
+      inset: 0;
+      z-index: 65;
+      background: rgba(11, 17, 32, 0.96);
+      backdrop-filter: blur(12px);
+      display: none;
+      flex-direction: column;
+      padding: 16px;
+    }
+    .thumb-drawer.active { display: flex; }
+    .thumb-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .thumb-grid {
+      flex: 1;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 12px;
+    }
+    .thumb-card {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 8px;
+      text-align: center;
+      cursor: pointer;
+    }
+    .thumb-card img {
+      width: 100%;
+      aspect-ratio: 3/4;
+      object-fit: cover;
+      border-radius: 6px;
+      background: #1e293b;
+    }
+
+    /* Modal Umum (Search, Bookmark, About Book, TOC, Media) */
+    .media-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 75;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .media-modal.active { display: flex; }
+    .media-box {
+      background: #1e293b;
+      color: #f8fafc;
+      border-radius: 16px;
+      width: 100%;
+      max-width: 480px;
+      max-height: 82vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .media-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .media-body-scroll {
+      padding: 16px;
+      overflow-y: auto;
+    }
+    .modal-input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 13px;
+      margin-bottom: 12px;
+    }
+    .list-item-btn {
+      width: 100%;
+      text-align: left;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .list-item-btn:hover { background: rgba(255, 255, 255, 0.14); }
+    .about-row {
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .about-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    .about-val {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: #f8fafc;
+    }
+
+    @media print {
+      body.no-print * { display: none !important; }
+      .reader-toolbar, .side-nav-btn, #bgPatternLayer, .reader-top-header, .page-progress-pill { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Layar Loading Animasi Sebelum Buku Terbuka -->
+  <div id="readerLoadingScreen" class="reader-loading-overlay">
+    <div id="loadBrandName" class="load-brand-tag">JEC INTERACTIVE</div>
+    <div id="loadAnimBookBox" class="load-anim-box"></div>
+    <div id="loadBookTitle" class="load-book-title">Memuat Materi...</div>
+    <div class="load-sub-hint">Menyiapkan halaman terenkripsi</div>
+  </div>
+
+  <!-- Lapisan Pola Logo Berulang (assets/l/l.svg) -->
+  <div id="bgPatternLayer" style="display:none;"></div>
+
+  <!-- Header Atas Selalu Terlihat (Tombol Kembali Icon, Logo, Nama Brand) -->
+  <header id="readerHeader" class="reader-top-header">
+    <div class="header-left-group">
+      <a href="s.html" id="backPortalLink" class="icon-only-btn" title="Kembali" aria-label="Kembali"></a>
+      <img id="tbLogo" class="header-logo" src="assets/l/l.svg" alt="Logo" onerror="this.style.display='none'">
+      <span id="tbBrandTitle" class="header-brand-title">JEC Reader</span>
+    </div>
+  </header>
+
+  <!-- Banner Batas Halaman Depan / Halaman Terakhir -->
+  <div id="boundaryBanner" class="boundary-banner">Halaman Depan</div>
+
+  <!-- Stage Flipbook -->
+  <main id="stageWrap"></main>
+
+  <!-- Tombol Panah Kiri & Kanan -->
+  <button id="prevSideBtn" class="side-nav-btn" title="Halaman Sebelumnya" aria-label="Halaman Sebelumnya"></button>
+  <button id="nextSideBtn" class="side-nav-btn" title="Halaman Berikutnya" aria-label="Halaman Berikutnya"></button>
+
+  <!-- Toolbar Floating (Hanya Icon Saja, Maksimal 6 Inti + Titik Tiga) -->
+  <nav id="readerToolbar" class="reader-toolbar" aria-label="Menu Pembaca">
+    <div id="toolbarCoreGroup" class="toolbar-core-group"></div>
+    <button id="btnMoreMenu" class="icon-only-btn hidden" title="Menu Lainnya" aria-label="Menu Lainnya"></button>
+  </nav>
+
+  <!-- Popover Menu Titik Tiga (⋮) -->
+  <div id="moreMenuPopover" class="more-menu-popover"></div>
+
+  <!-- Progress Halaman Selalu Terlihat di Bawah Tengah -->
+  <div id="pageProgressPill" class="page-progress-pill">1 / 1</div>
+
+  <!-- Drawer Thumbnail -->
+  <div id="thumbDrawer" class="thumb-drawer">
+    <div class="thumb-header">
+      <strong style="font-size:15px;">Semua Halaman</strong>
+      <button id="closeThumbBtn" class="icon-only-btn" style="background:#ef4444;color:#fff;" title="Tutup"></button>
+    </div>
+    <div id="thumbGrid" class="thumb-grid"></div>
+  </div>
+
+  <!-- Modal Media Interaktif / Search / Bookmark / About / TOC -->
+  <div id="jecMediaModal" class="media-modal">
+    <div class="media-box">
+      <div class="media-head">
+        <strong id="jecMediaTitle" style="font-size:14px;">Informasi</strong>
+        <button type="button" class="icon-only-btn" onclick="window.closeMediaModal()" id="closeModalIconBtn" title="Tutup"></button>
+      </div>
+      <div id="jecMediaBody" class="media-body-scroll"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { db, doc, getDoc, updateDoc, observeAdminAuth, logStudentActivity } from "./js/fc.js";
+    import { JecCrypto } from "./js/jecc.js";
+    import { DEFAULT_BOOK_CONFIG } from "./js/ab.js";
+    import { JecFlipbookReader } from "./js/re.js";
+    import { showToast } from "./js/ui-fb.js";
+    import { iconSvg } from "./js/i.js";
+
+    window.closeMediaModal = () => {
+      const m = document.getElementById("jecMediaModal");
+      if (m) m.classList.remove("active");
+    };
+
+    document.getElementById("jecMediaModal").addEventListener("click", (e) => {
+      if (e.target.id === "jecMediaModal") {
+        window.closeMediaModal();
+      }
+    });
+
+    // Render ikon dasar segera
+    document.getElementById("loadAnimBookBox").innerHTML = iconSvg("animatedBook");
+    document.getElementById("backPortalLink").innerHTML = iconSvg("back", 19);
+    document.getElementById("prevSideBtn").innerHTML = iconSvg("prev", 22);
+    document.getElementById("nextSideBtn").innerHTML = iconSvg("next", 22);
+    document.getElementById("btnMoreMenu").innerHTML = iconSvg("dotsVertical", 19);
+    document.getElementById("closeThumbBtn").innerHTML = iconSvg("close", 18);
+    document.getElementById("closeModalIconBtn").innerHTML = iconSvg("close", 18);
+
+    const params = new URLSearchParams(window.location.search);
+    const bookId = params.get("book");
+    const isAdminPreview = params.get("preview") === "admin";
+    const isTokenAccess = params.get("access") === "token";
+
+    function resolveStudentSession() {
+      const sess = sessionStorage.getItem("jec_student");
+      if (sess) return sess;
+      try {
+        const localRaw = localStorage.getItem("jec_student_session");
+        if (!localRaw) return null;
+        const parsed = JSON.parse(localRaw);
+        if (parsed?.id && (!parsed.expiresAt || Date.now() <= parsed.expiresAt)) {
+          const clean = JSON.stringify({
+            id: parsed.id,
+            name: parsed.name,
+            batchCode: parsed.batchCode
+          });
+          sessionStorage.setItem("jec_student", clean);
+          return clean;
+        }
+      } catch {
+        // Abaikan error parsing
+      }
+      return null;
+    }
+
+    const rawSession = resolveStudentSession();
+
+    if (!bookId || (!rawSession && !isAdminPreview && !isTokenAccess)) {
+      window.location.href = "index.html";
+    }
+
+    function waitForAdmin() {
+      return new Promise((resolve) => {
+        const unsub = observeAdminAuth((user) => {
+          unsub();
+          resolve(user);
+        });
+      });
+    }
+
+    function tryEnterFullscreen() {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    }
+
+    function hideLoadingScreen() {
+      const el = document.getElementById("readerLoadingScreen");
+      if (el) el.classList.add("fade-out");
+    }
+
+    let boundaryTimer = null;
+    function showBoundaryNotice(type) {
+      const banner = document.getElementById("boundaryBanner");
+      if (!banner) return;
+      banner.textContent = type === "last" ? "Halaman Terakhir" : "Halaman Depan";
+      banner.classList.add("show");
+      clearTimeout(boundaryTimer);
+      boundaryTimer = setTimeout(() => banner.classList.remove("show"), 1500);
+    }
+
+    function updateSideArrowsVisibility(visiblePages, totalPages, cfg) {
+      const prevBtn = document.getElementById("prevSideBtn");
+      const nextBtn = document.getElementById("nextSideBtn");
+      if (!cfg.showSideNavArrows) {
+        prevBtn.classList.add("hidden");
+        nextBtn.classList.add("hidden");
+        return;
+      }
+
+      const firstVis = visiblePages[0] || 1;
+      const lastVis = visiblePages[visiblePages.length - 1] || 1;
+      const isAtStart = firstVis <= 1;
+      const isAtEnd = lastVis >= totalPages;
+
+      if (cfg.rtlMode) {
+        nextBtn.classList.toggle("hidden", isAtStart);
+        prevBtn.classList.toggle("hidden", isAtEnd);
+      } else {
+        prevBtn.classList.toggle("hidden", isAtStart);
+        nextBtn.classList.toggle("hidden", isAtEnd);
+      }
+    }
+
+    async function initReader() {
+      try {
+        let student = null;
+        let savedPage = 1;
+
+        const [bookSnap, embSnap] = await Promise.all([
+          getDoc(doc(db, "books", bookId)),
+          getDoc(doc(db, "book_embeds", bookId))
+        ]);
+
+        if (!bookSnap.exists()) throw new Error("Buku tidak ditemukan.");
+        const bookData = { id: bookSnap.id, ...bookSnap.data() };
+
+        // Tampilkan judul buku di layar loading sejak awal
+        document.getElementById("loadBookTitle").textContent = bookData.title || "Membuka Buku...";
+
+        if (isAdminPreview) {
+          const adminUser = await waitForAdmin();
+          if (!adminUser) throw new Error("Sesi Admin tidak valid untuk preview.");
+          document.getElementById("backPortalLink").href = "ajec.html";
+        } else if (isTokenAccess) {
+          const savedToken =
+            sessionStorage.getItem(`jec_token_${bookId}`) ||
+            localStorage.getItem(`jec_token_${bookId}`);
+          if (!bookData.isPublicToken || !savedToken || savedToken !== bookData.publicToken) {
+            throw new Error("Token akses buku tidak valid atau telah kedaluwarsa.");
+          }
+          document.getElementById("backPortalLink").href = "index.html";
+        } else {
+          document.getElementById("backPortalLink").href = "s.html";
+          student = JSON.parse(rawSession);
+          const [stuSnap, batchSnap] = await Promise.all([
+            getDoc(doc(db, "students", student.id)),
+            getDoc(doc(db, "batches", student.batchCode))
+          ]);
+
+          if (!stuSnap.exists() || stuSnap.data().active === false || bookData.published === false) {
+            throw new Error("Akses ditolak atau buku belum diterbitkan.");
+          }
+
+          const stuData = stuSnap.data();
+          const allowed = new Set([
+            ...(batchSnap.exists() ? batchSnap.data().bookIds || [] : []),
+            ...(stuData.extraBooks || [])
+          ]);
+          if (!allowed.has(bookId)) throw new Error("Buku ini tidak di-assign untuk kelas Anda.");
+
+          savedPage =
+            stuData.progress?.[bookId] ||
+            Number(localStorage.getItem(`jec_prog_${student.id}_${bookId}`)) ||
+            1;
+
+          logStudentActivity({
+            studentId: student.id,
+            studentName: student.name,
+            batchCode: student.batchCode,
+            action: "Membuka Buku",
+            bookId,
+            bookTitle: bookData.title,
+            page: savedPage
+          });
+        }
+
+        let cfg = { ...DEFAULT_BOOK_CONFIG };
+        if (bookData.encryptedConfig) {
+          const decCfg = await JecCrypto.decryptBase64ToJson(
+            bookData.encryptedConfig,
+            bookData.secretKey
+          );
+          cfg = {
+            ...cfg,
+            ...decCfg,
+            aboutBook: { ...DEFAULT_BOOK_CONFIG.aboutBook, ...(decCfg.aboutBook || {}) },
+            pageIndex: Array.isArray(decCfg.pageIndex) ? decCfg.pageIndex : []
+          };
+        }
+
+        // Perbarui brand di layar loading
+        const brandLabel = cfg.brandTitle || "JEC INTERACTIVE";
+        document.getElementById("loadBrandName").textContent = brandLabel;
+
+        // Otomatis Fullscreen saat masuk baca/preview
+        if (cfg.autoFullscreen ?? true) {
+          tryEnterFullscreen();
+          const onceFs = () => {
+            tryEnterFullscreen();
+            document.removeEventListener("pointerdown", onceFs);
+          };
+          document.addEventListener("pointerdown", onceFs, { once: true });
+        }
+
+        let embeds = [];
+        if (embSnap.exists() && embSnap.data().encryptedItems) {
+          embeds = await JecCrypto.decryptBase64ToJson(
+            embSnap.data().encryptedItems,
+            bookData.secretKey
+          );
+        }
+
+        if (!cfg.rememberLastPage) savedPage = 1;
+
+        const toolbarEl = document.getElementById("readerToolbar");
+        const morePopoverEl = document.getElementById("moreMenuPopover");
+
+        const setFloatingVisible = (visible) => {
+          if (cfg.menuPosition !== "floating") return;
+          toolbarEl.classList.toggle("auto-hidden", !visible);
+          if (!visible) morePopoverEl.classList.remove("active");
+        };
+
+        const reader = new JecFlipbookReader({
+          stageEl: document.getElementById("stageWrap"),
+          book: bookData,
+          config: cfg,
+          embeds,
+          onPageChange: (cur, visiblePages) => {
+            document.getElementById("pageProgressPill").textContent =
+              `${visiblePages.join("-")} / ${bookData.totalPages}`;
+            updateSideArrowsVisibility(visiblePages, Number(bookData.totalPages) || 1, cfg);
+            refreshBookmarkIconState(cur);
+
+            // Auto-hide toolbar floating saat halaman digeser/dibalik
+            setFloatingVisible(false);
+
+            if (!isAdminPreview && !isTokenAccess && student && cfg.rememberLastPage) {
+              localStorage.setItem(`jec_prog_${student.id}_${bookId}`, String(cur));
+              updateDoc(doc(db, "students", student.id), {
+                [`progress.${bookId}`]: cur,
+                lastBookTitle: bookData.title,
+                lastPage: cur
+              }).catch(() => {});
+            }
+          },
+          onBoundaryHit: (type) => showBoundaryNotice(type),
+          onStageTap: () => {
+            if (cfg.menuPosition === "floating") {
+              const isHidden = toolbarEl.classList.contains("auto-hidden");
+              setFloatingVisible(isHidden);
+            }
+          },
+          onZoomChange: (z) => {
+            const zBtn = document.getElementById("btnZoomToggle");
+            if (zBtn) {
+              zBtn.innerHTML = iconSvg(z > 1.05 ? "zoomOut" : "zoomIn", 18);
+              zBtn.classList.toggle("active", z > 1.05);
+            }
+          }
+        });
+
+        window._activeJecReader = reader;
+
+        await applyThemeAndBackground(reader, bookData, cfg);
+        buildSixCoreToolbar(reader, bookData, cfg);
+        bindGlobalNavEvents(reader, bookData, cfg);
+
+        await reader.renderSpread(savedPage, "none");
+        hideLoadingScreen();
+
+        if (cfg.autoFlipOnStart) {
+          const active = reader.toggleAutoFlip();
+          const btnAuto = document.getElementById("btnAutoFlip");
+          if (active && btnAuto) {
+            btnAuto.classList.add("active");
+            btnAuto.innerHTML = iconSvg("autoPause", 18);
+          }
+        }
+      } catch (err) {
+        hideLoadingScreen();
+        showToast(err.message, "error");
+        setTimeout(() => {
+          window.location.href = isAdminPreview ? "ajec.html" : isTokenAccess ? "index.html" : "s.html";
+        }, 1500);
+      }
+    }
+
+    async function applyThemeAndBackground(reader, book, cfg) {
+      document.title = `${book.title} — JEC Reader`;
+      document.documentElement.style.setProperty("--tb-bg", cfg.toolbarBg || "#1e293b");
+      document.documentElement.style.setProperty("--accent", cfg.accentColor || "#2563eb");
+      document.documentElement.style.setProperty("--tb-text", cfg.textColor || "#f8fafc");
+
+      // Header selalu di atas
+      document.getElementById("tbBrandTitle").textContent = cfg.brandTitle || book.title;
+      if (cfg.logoUrl) document.getElementById("tbLogo").src = cfg.logoUrl;
+
+      // Background warna atau gambar
+      if (cfg.bgType === "image" && cfg.bgValue) {
+        if (cfg.bgValue.endsWith(".jec")) {
+          const bgBlob = await reader._getDecryptedBlobUrl(cfg.bgValue).catch(() => "");
+          if (bgBlob) document.body.style.backgroundImage = `url('${bgBlob}')`;
+        } else {
+          document.body.style.backgroundImage = `url('${cfg.bgValue}')`;
+        }
+      } else {
+        document.body.style.backgroundImage = "none";
+        document.body.style.backgroundColor = cfg.bgValue || "#0f172a";
+      }
+
+      // Pola Logo Repeat (assets/l/l.svg) ON / OFF
+      const patternLayer = document.getElementById("bgPatternLayer");
+      const useRepeatLogo = cfg.bgLogoRepeat ?? true;
+      const logoPatternUrl = cfg.bgLogoUrl || "assets/l/l.svg";
+      if (useRepeatLogo && logoPatternUrl) {
+        patternLayer.style.display = "block";
+        patternLayer.style.backgroundImage = `url('${logoPatternUrl}')`;
+        patternLayer.style.backgroundSize = `${Number(cfg.bgLogoSize) || 110}px`;
+        patternLayer.style.opacity = String(cfg.bgLogoOpacity ?? 0.08);
+      } else {
+        patternLayer.style.display = "none";
+      }
+
+      if (!cfg.showPrint) document.body.classList.add("no-print");
+      if (cfg.disableRightClick && !isAdminPreview) {
+        document.addEventListener("contextmenu", (e) => e.preventDefault());
+      }
+    }
+
+    // Manajemen Bookmark per Buku (localStorage)
+    function getBookBookmarks() {
+      try {
+        return JSON.parse(localStorage.getItem(`jec_bm_${bookId}`) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function saveBookBookmarks(list) {
+      const sorted = [...new Set(list.map(Number))].sort((a, b) => a - b);
+      localStorage.setItem(`jec_bm_${bookId}`, JSON.stringify(sorted));
+      return sorted;
+    }
+
+    function refreshBookmarkIconState(pageNum) {
+      const btn = document.getElementById("btnBookmark");
+      if (!btn) return;
+      const list = getBookBookmarks();
+      const isMarked = list.includes(Number(pageNum));
+      btn.innerHTML = iconSvg(isMarked ? "bookmarkFilled" : "bookmark", 18);
+      btn.classList.toggle("active", isMarked);
+    }
+
+    /**
+     * Logika Menu Tetap 6 + Titik Tiga (⋮) — Hanya Icon Saja
+     */
+    function buildSixCoreToolbar(reader, book, cfg) {
+      const allMenuDefs = [
+        {
+          id: "thumb",
+          enabled: cfg.showThumbnail,
+          btnId: "btnThumb",
+          icon: "grid",
+          title: "Thumbnail Halaman",
+          onClick: () => openThumbDrawer(reader, book)
+        },
+        {
+          id: "toc",
+          enabled: cfg.showToc,
+          btnId: "btnToc",
+          icon: "toc",
+          title: "Daftar Halaman",
+          onClick: () => openTocModal(reader, book, cfg)
+        },
+        {
+          id: "search",
+          enabled: cfg.showSearch,
+          btnId: "btnSearch",
+          icon: "search",
+          title: "Cari Isi Buku",
+          onClick: () => openSearchModal(reader, book, cfg)
+        },
+        {
+          id: "bookmark",
+          enabled: cfg.showBookmark,
+          btnId: "btnBookmark",
+          icon: "bookmark",
+          title: "Bookmark Halaman",
+          onClick: () => openBookmarkModal(reader)
+        },
+        {
+          id: "zoom",
+          enabled: cfg.showZoom,
+          btnId: "btnZoomToggle",
+          icon: "zoomIn",
+          title: "Zoom In / Out",
+          onClick: () => reader.toggleZoom()
+        },
+        {
+          id: "sound",
+          enabled: cfg.showSoundBtn,
+          btnId: "btnSound",
+          icon: reader.soundEnabled ? "soundOn" : "soundOff",
+          title: "Suara Halaman",
+          active: reader.soundEnabled,
+          onClick: (btn) => {
+            reader.soundEnabled = !reader.soundEnabled;
+            btn.classList.toggle("active", reader.soundEnabled);
+            btn.innerHTML = iconSvg(reader.soundEnabled ? "soundOn" : "soundOff", 18);
+          }
+        },
+        {
+          id: "about",
+          enabled: cfg.showAboutBook,
+          btnId: "btnAbout",
+          icon: "info",
+          title: "Tentang Buku",
+          onClick: () => openAboutBookModal(book, cfg)
+        },
+        {
+          id: "autoFlip",
+          enabled: cfg.showAutoFlipBtn,
+          btnId: "btnAutoFlip",
+          icon: "autoPlay",
+          title: "Auto-Flip",
+          onClick: (btn) => {
+            const run = reader.toggleAutoFlip();
+            btn.classList.toggle("active", run);
+            btn.innerHTML = iconSvg(run ? "autoPause" : "autoPlay", 18);
+          }
+        },
+        {
+          id: "fullscreen",
+          enabled: cfg.showFullscreen,
+          btnId: "btnFull",
+          icon: "fullscreen",
+          title: "Layar Penuh",
+          onClick: (btn) => {
+            if (!document.fullscreenElement) {
+              document.documentElement.requestFullscreen().catch(() => {});
+              btn.innerHTML = iconSvg("exitFullscreen", 18);
+            } else {
+              document.exitFullscreen().catch(() => {});
+              btn.innerHTML = iconSvg("fullscreen", 18);
+            }
+          }
+        },
+        {
+          id: "print",
+          enabled: cfg.showPrint,
+          btnId: "btnPrint",
+          icon: "print",
+          title: "Cetak",
+          onClick: () => window.print()
+        },
+        {
+          id: "share",
+          enabled: cfg.showShare,
+          btnId: "btnShare",
+          icon: "share",
+          title: "Bagikan",
+          onClick: async () => {
+            if (navigator.share) {
+              await navigator.share({ title: book.title, url: window.location.href }).catch(() => {});
+            } else {
+              await navigator.clipboard.writeText(window.location.href);
+              showToast("Tautan disalin", "info");
+            }
+          }
+        }
+      ];
+
+      const enabledItems = allMenuDefs.filter((m) => m.enabled);
+      const priorityIds = Array.isArray(cfg.coreMenuOrder) ? cfg.coreMenuOrder : [];
+
+      enabledItems.sort((a, b) => {
+        const idxA = priorityIds.indexOf(a.id);
+        const idxB = priorityIds.indexOf(b.id);
+        const rankA = idxA === -1 ? 999 : idxA;
+        const rankB = idxB === -1 ? 999 : idxB;
+        return rankA - rankB;
+      });
+
+      const coreItems = enabledItems.slice(0, 6);
+      const overflowItems = enabledItems.slice(6);
+
+      const coreGroup = document.getElementById("toolbarCoreGroup");
+      const moreBtn = document.getElementById("btnMoreMenu");
+      const morePopover = document.getElementById("moreMenuPopover");
+
+      coreGroup.innerHTML = "";
+      morePopover.innerHTML = "";
+
+      const createIconBtn = (item) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.id = item.btnId;
+        btn.className = `icon-only-btn ${item.active ? "active" : ""}`;
+        btn.title = item.title;
+        btn.setAttribute("aria-label", item.title);
+        btn.innerHTML = iconSvg(item.icon, 18);
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          item.onClick(btn);
+        };
+        return btn;
+      };
+
+      coreItems.forEach((item) => coreGroup.appendChild(createIconBtn(item)));
+
+      if (overflowItems.length > 0) {
+        moreBtn.classList.remove("hidden");
+        overflowItems.forEach((item) => morePopover.appendChild(createIconBtn(item)));
+        moreBtn.onclick = (e) => {
+          e.stopPropagation();
+          morePopover.classList.toggle("active");
+        };
+      } else {
+        moreBtn.classList.add("hidden");
+      }
+
+      document.addEventListener("pointerdown", (e) => {
+        if (!e.target.closest("#moreMenuPopover, #btnMoreMenu")) {
+          morePopover.classList.remove("active");
+        }
+      });
+    }
+
+    function bindGlobalNavEvents(reader, book, cfg) {
+      const goLeft = () => (cfg.rtlMode ? reader.nextPage() : reader.prevPage());
+      const goRight = () => (cfg.rtlMode ? reader.prevPage() : reader.nextPage());
+
+      document.getElementById("prevSideBtn").onclick = goLeft;
+      document.getElementById("nextSideBtn").onclick = goRight;
+
+      document.addEventListener("keydown", (e) => {
+        if (document.activeElement?.tagName === "INPUT") return;
+        if (e.key === "ArrowLeft") goLeft();
+        if (e.key === "ArrowRight") goRight();
+      });
+    }
+
+    // Modal 1: About Book
+    function openAboutBookModal(book, cfg) {
+      const about = cfg.aboutBook || {};
+      const m = document.getElementById("jecMediaModal");
+      document.getElementById("jecMediaTitle").textContent = "Tentang Buku";
+      document.getElementById("jecMediaBody").innerHTML = `
+        <div class="about-row">
+          <div class="about-label">Judul &amp; Kategori</div>
+          <div class="about-val"><strong>${book.title}</strong> • ${book.category || "Umum"} (${book.totalPages} Halaman)</div>
+        </div>
+        <div class="about-row">
+          <div class="about-label">Penyusun / Penulis</div>
+          <div class="about-val">${about.author || "Tim Akademik JEC"}</div>
+        </div>
+        <div class="about-row">
+          <div class="about-label">Penerbit &amp; Tahun</div>
+          <div class="about-val">${about.publisher || "Jagat Education Center"} (${about.releaseYear || "2026"})</div>
+        </div>
+        <div class="about-row">
+          <div class="about-label">Deskripsi Materi</div>
+          <div class="about-val">${about.summary || "-"}</div>
+        </div>
+        ${about.notes ? `
+          <div class="about-row" style="border-bottom:none;">
+            <div class="about-label">Catatan Belajar</div>
+            <div class="about-val">${about.notes}</div>
+          </div>
+        ` : ""}
+      `;
+      m.classList.add("active");
+    }
+
+    // Modal 2: Bookmark Halaman
+    function openBookmarkModal(reader) {
+      const m = document.getElementById("jecMediaModal");
+      document.getElementById("jecMediaTitle").textContent = "Bookmark Halaman";
+
+      const renderBmBody = () => {
+        const cur = reader.currentPage;
+        const list = getBookBookmarks();
+        const isCurrentSaved = list.includes(cur);
+
+        const listHtml = list.length
+          ? list.map((pg) => `
+              <div class="list-item-btn" onclick="window._jumpPage(${pg})">
+                <span><strong>Halaman ${pg}</strong></span>
+                <button type="button" class="icon-only-btn" style="width:30px;height:30px;background:#ef4444;" onclick="event.stopPropagation(); window._removeBookmark(${pg})">${iconSvg("trash", 14)}</button>
+              </div>
+            `).join("")
+          : `<p style="font-size:13px;color:#94a3b8;text-align:center;padding:12px 0;">Belum ada halaman yang ditandai.</p>`;
+
+        document.getElementById("jecMediaBody").innerHTML = `
+          <button type="button" id="toggleCurBmBtn" class="list-item-btn" style="background:var(--accent);font-weight:700;justify-content:center;margin-bottom:14px;">
+            ${isCurrentSaved ? `Hapus Tanda Halaman ${cur}` : `+ Tandai Halaman ${cur} Sekarang`}
+          </button>
+          ${listHtml}
+        `;
+
+        document.getElementById("toggleCurBmBtn").onclick = () => {
+          const updated = isCurrentSaved
+            ? list.filter((p) => p !== cur)
+            : [...list, cur];
+          saveBookBookmarks(updated);
+          refreshBookmarkIconState(cur);
+          renderBmBody();
+        };
+      };
+
+      window._removeBookmark = (pg) => {
+        const updated = getBookBookmarks().filter((p) => p !== pg);
+        saveBookBookmarks(updated);
+        refreshBookmarkIconState(reader.currentPage);
+        renderBmBody();
+      };
+
+      renderBmBody();
+      m.classList.add("active");
+    }
+
+    // Modal 3: Pencarian Isi Buku (Metadata Halaman dari Admin + Nomor Halaman)
+    function openSearchModal(reader, book, cfg) {
+      const m = document.getElementById("jecMediaModal");
+      document.getElementById("jecMediaTitle").textContent = "Cari Isi Buku";
+
+      const indexEntries = Array.isArray(cfg.pageIndex) ? cfg.pageIndex : [];
+      document.getElementById("jecMediaBody").innerHTML = `
+        <input type="text" id="bookSearchInput" class="modal-input" placeholder="Ketik kata kunci materi atau nomor halaman..." autofocus>
+        <div id="bookSearchResults"></div>
+      `;
+
+      const inputEl = document.getElementById("bookSearchInput");
+      const resEl = document.getElementById("bookSearchResults");
+
+      const runSearch = () => {
+        const q = inputEl.value.trim().toLowerCase();
+        const matches = [];
+
+        indexEntries.forEach((item) => {
+          const hay = `${item.title || ""} ${item.keywords || ""} halaman ${item.page}`.toLowerCase();
+          if (!q || hay.includes(q)) {
+            matches.push({
+              page: Number(item.page) || 1,
+              title: item.title || `Halaman ${item.page}`,
+              snippet: item.keywords || ""
+            });
+          }
+        });
+
+        const numQuery = Number(q);
+        if (numQuery >= 1 && numQuery <= book.totalPages && !matches.some((x) => x.page === numQuery)) {
+          matches.unshift({
+            page: numQuery,
+            title: `Lompat ke Halaman ${numQuery}`,
+            snippet: "Nomor halaman langsung"
+          });
+        }
+
+        if (matches.length === 0) {
+          resEl.innerHTML = `<p style="font-size:13px;color:#94a3b8;text-align:center;padding:12px;">Tidak ditemukan hasil untuk "${inputEl.value}".</p>`;
+          return;
+        }
+
+        resEl.innerHTML = matches.map((item) => `
+          <button type="button" class="list-item-btn" onclick="window._jumpPage(${item.page})">
+            <div>
+              <strong>Hal. ${item.page} — ${item.title}</strong>
+              ${item.snippet ? `<div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">${item.snippet}</div>` : ""}
+            </div>
+            ${iconSvg("arrowRight", 16)}
+          </button>
+        `).join("");
+      };
+
+      inputEl.addEventListener("input", runSearch);
+      runSearch();
+      setTimeout(() => inputEl.focus(), 60);
+      m.classList.add("active");
+    }
+
+    // Modal 4: Daftar Halaman / TOC
+    function openTocModal(reader, book, cfg) {
+      const m = document.getElementById("jecMediaModal");
+      document.getElementById("jecMediaTitle").textContent = "Daftar Halaman";
+      const indexMap = new Map((cfg.pageIndex || []).map((x) => [Number(x.page), x.title]));
+
+      const items = Array.from({ length: book.totalPages }, (_, i) => i + 1)
+        .map((n) => {
+          const label = indexMap.get(n) ? `Hal. ${n} — ${indexMap.get(n)}` : `Halaman ${n}`;
+          return `
+            <button type="button" class="list-item-btn" onclick="window._jumpPage(${n})">
+              <span>${label}</span>
+              ${iconSvg("arrowRight", 15)}
+            </button>
+          `;
+        })
+        .join("");
+
+      document.getElementById("jecMediaBody").innerHTML = items;
+      m.classList.add("active");
+    }
+
+    window._jumpPage = (n) => {
+      window.closeMediaModal();
+      if (window._activeJecReader) {
+        window._activeJecReader.renderSpread(n, "none");
+      }
+    };
+
+    // Drawer Thumbnail
+    async function openThumbDrawer(reader, book) {
+      const drawer = document.getElementById("thumbDrawer");
+      drawer.classList.add("active");
+      const grid = document.getElementById("thumbGrid");
+      if (grid.children.length > 0) return;
+
+      for (let p = 1; p <= book.totalPages; p++) {
+        const card = document.createElement("div");
+        card.className = "thumb-card";
+        card.innerHTML = `<img id="th_${p}" alt="Hal ${p}"><div style="font-size:11px;margin-top:4px;">Hal ${p}</div>`;
+        card.onclick = () => {
+          drawer.classList.remove("active");
+          reader.renderSpread(p, "none");
+        };
+        grid.appendChild(card);
+
+        reader._getDecryptedBlobUrl(`f/${book.folderCode}/${p}.jec`).then((url) => {
+          const img = document.getElementById(`th_${p}`);
+          if (img) {
+            img.src = url;
+          }
+        }).catch(() => {});
+      }
+    }
+
+    document.getElementById("closeThumbBtn").onclick = () => {
+      document.getElementById("thumbDrawer").classList.remove("active");
+    };
+
+    initReader();
+  </script>
+</body>
+</html>

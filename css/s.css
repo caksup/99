@@ -1,0 +1,462 @@
+:root {
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --border: #e2e8f0;
+  --primary: #2563eb;
+  --primary-soft: #eff6ff;
+  --accent: #f59e0b;
+  --success: #10b981;
+  --text: #0f172a;
+  --muted: #64748b;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  padding-bottom: 86px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Header Atas Panel Siswa */
+.stu-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.stu-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.stu-logo-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--primary-soft);
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.stu-logo-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.stu-brand-info h1 {
+  font-size: 15px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stu-brand-info small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+
+.icon-btn:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.icon-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+  border-color: var(--primary);
+}
+
+.icon-btn.danger {
+  color: #ef4444;
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+/* Container Utama */
+.stu-main {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+/* 1. Kartu Statistik Kecil Berikon */
+.mini-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.mini-stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+
+.mini-stat-ico {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.mini-stat-val {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.mini-stat-lbl {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* Header Bagian Daftar Buku + Switcher Grid / List */
+.section-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.section-bar h2 {
+  font-size: 15px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.view-toggle-group {
+  display: flex;
+  gap: 6px;
+}
+
+/* =========================================================
+   GRID 3 HORIZONTAL (DEFAULT) & LIST VIEW
+   ========================================================= */
+.books-collection.view-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.books-collection.view-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Kartu Buku (Mode Grid 3 Kolom) */
+.book-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.book-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+}
+
+.book-cover-box {
+  width: 100%;
+  aspect-ratio: 3 / 3.6;
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.book-cover-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.book-body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.book-meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
+.book-meta-row svg {
+  margin-top: 1px;
+  color: var(--primary);
+}
+
+.book-meta-row.title-row {
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.book-meta-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.btn-read-book {
+  margin-top: auto;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.18s;
+}
+
+.btn-read-book:hover {
+  background: #1d4ed8;
+}
+
+/* Penyesuaian Mode List */
+.books-collection.view-list .book-card {
+  flex-direction: row;
+  align-items: stretch;
+}
+
+.books-collection.view-list .book-cover-box {
+  width: 96px;
+  aspect-ratio: auto;
+  flex-shrink: 0;
+}
+
+.books-collection.view-list .book-body {
+  padding: 12px;
+}
+
+.books-collection.view-list .btn-read-book {
+  width: auto;
+  align-self: flex-start;
+  padding: 8px 16px;
+}
+
+/* Responsif Layar HP Kecil untuk Grid 3 Horizontal */
+@media (max-width: 520px) {
+  .books-collection.view-grid {
+    gap: 8px;
+  }
+  .books-collection.view-grid .book-body {
+    padding: 7px;
+    gap: 5px;
+  }
+  .books-collection.view-grid .book-meta-row {
+    font-size: 10px;
+    gap: 4px;
+  }
+  .books-collection.view-grid .book-meta-row.title-row {
+    font-size: 11px;
+  }
+  .books-collection.view-grid .btn-read-book {
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+/* =========================================================
+   MENU 2: AKTIVITAS / RIWAYAT BACA
+   ========================================================= */
+.history-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prog-bar-track {
+  width: 100%;
+  height: 6px;
+  background: #e2e8f0;
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+
+.prog-bar-fill {
+  height: 100%;
+  background: var(--success);
+  border-radius: 99px;
+}
+
+/* =========================================================
+   MENU 3: PROFILE SISWA
+   ========================================================= */
+.profile-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px;
+}
+
+.profile-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.profile-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profile-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 13.5px;
+}
+
+.profile-row:last-child {
+  border-bottom: none;
+}
+
+.profile-lbl {
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.profile-val {
+  font-weight: 700;
+}
+
+/* =========================================================
+   BOTTOM NAVIGATION (3 MENU: DASHBOARD, AKTIVITAS, PROFILE)
+   ========================================================= */
+.stu-bottom-nav {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  background: rgba(15, 23, 42, 0.94);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.35);
+}
+
+.snav-btn {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  padding: 8px 16px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  transition: all 0.2s;
+}
+
+.snav-btn.active {
+  background: var(--primary);
+  color: #ffffff;
+}

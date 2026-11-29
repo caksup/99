@@ -1,0 +1,42 @@
+# f.rules
+# Author: Cak Sup
+# Created: 2026-11-27 05:16
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    function isAdmin() {
+      return request.auth != null;
+    }
+
+    // Token GitHub & Master Config (Hanya Admin)
+    match /admin_secrets/{docId} {
+      allow read, write: if isAdmin();
+    }
+
+    // Data Kelas/Batch (misal: batches/2601)
+    match /batches/{batchId} {
+      allow get: if true;
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // Data Siswa (misal: students/260101)
+    match /students/{studentId} {
+      allow get: if true;
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // Data Buku & Konfigurasi Terenkripsi
+    match /books/{bookId} {
+      allow get: if true;
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // Elemen Interaktif Buku (YouTube, Pop-up, Audio, HTML/SVG)
+    match /book_embeds/{bookId} {
+      allow get: if true;
+      allow list, create, update, delete: if isAdmin();
+    }
+  }
+}
